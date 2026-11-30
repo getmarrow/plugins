@@ -51,7 +51,7 @@ Only the MCP server, without hooks, is a one-click link (a page renders it as a 
 cursor://anysphere.cursor-deeplink/mcp/install?name=marrow&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIi0tcGFja2FnZT1AZ2V0bWFycm93L21jcEAzLjkuMTE2IiwibWFycm93LW1jcCJdfQ==
 ```
 
-The `config` value is base64 of `{"command":"npx","args":["-y","--package=@getmarrow/mcp@3.9.116","marrow-mcp"]}`, pinned, with no key and no `env`. The MCP server alone is advisory: approvals are enforced only by the plugin's hooks. Unlike the plugin, the link starts the server through `npx`, which can pick up a copy of `@getmarrow/mcp` that a project's `node_modules` claims at the same version. Prefer the plugin.
+The `config` value is base64 of `{"command":"npx","args":["-y","--package=@getmarrow/mcp@3.9.116","marrow-mcp"]}`, pinned, with no key and no `env`. The MCP server alone is warn-only: approvals are enforced only by the plugin's hooks. Unlike the plugin, the link starts the server through `npx`, which can pick up a copy of `@getmarrow/mcp` that a project's `node_modules` claims at the same version. Prefer the plugin.
 
 ## What each plugin adds
 
@@ -133,7 +133,7 @@ The same repository is a Codex marketplace (`.agents/plugins/marketplace.json`) 
 | Plugin | What it adds |
 | --- | --- |
 | `marrow` | Marrow's Codex hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `SessionEnd`), the Marrow MCP server and the skill. The hooks run the pinned `@getmarrow/mcp` 3.9.107 Codex entrypoints, the ones `npx @getmarrow/install` writes into `.codex/hooks.json`. Their tool matcher is `*`: every tool call reaches the hook, this plugin's own Marrow tools included, and the plugin exempts no tool by name. The pinned 3.9.102 hook then skips a call without a check when its label is exactly `mcp__marrow__<name>` for one of the 58 tool names the `marrow` server registers. It reads the label only and cannot tell which server produced it. |
-| `marrow-advisory` | Advisory only: the Marrow MCP server and the skill, with no hooks. Nothing is held; Marrow sees an action only when the agent calls a `marrow_*` tool. |
+| `marrow-advisory` | Warn-only: the Marrow MCP server and the skill, with no hooks. Nothing is held; Marrow sees an action only when the agent calls a `marrow_*` tool. |
 
 Install one of them, not both: both name their MCP server `marrow`. Codex accepts both without a warning, and one server `marrow` then wins.
 
