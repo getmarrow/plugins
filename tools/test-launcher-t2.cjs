@@ -34,8 +34,8 @@ const BASELINE_REF = process.env.T2_BASELINE_REF || '5c657b1c959846161a21b2c2dff
 const PREPIN_REF = 'ccbe0c329365e8903e8c2b9227e2c17050e512f9';
 // The fri-train tip that pinned MCP 3.9.105 (never published). T2-13 keeps it as a file anchor only: unpacked, compared, never installed.
 const OLD_REF = 'be64842b6120af91edc44854569124b38730614f';
-const PINNED_VERSION = '3.9.116'; // @getmarrow/mcp as pinned by this tree
-const PINNED_SDK_VERSION = '3.8.0'; // @getmarrow/sdk as pinned by this tree
+const PINNED_VERSION = '3.9.118'; // @getmarrow/mcp as pinned by this tree
+const PINNED_SDK_VERSION = '3.8.1'; // @getmarrow/sdk as pinned by this tree
 const PREPIN_SDK_VERSION = '3.7.67'; // @getmarrow/sdk as pinned by PREPIN_REF
 const BASELINE_VERSION = '3.9.106'; // @getmarrow/mcp as pinned by the baseline 5c657b1c (published)
 const OLD_VERSION = '3.9.105'; // @getmarrow/mcp as pinned by PREPIN_REF and OLD_REF (never published)
@@ -168,13 +168,13 @@ const CODEX_FILE_SHA256 = {
   'codex/marrow-advisory/package-lock.json': '8c3baacb067c5c6d7a0f2cb64f3de97d8a19e7e746b12c8d8e6625b399415d7f',
   'codex/marrow-advisory/package.json': '968531e5de020e9dd32b1108dd78ee6e05bd93dde9f431087fdd069f47d95175',
   'codex/marrow-advisory/scripts/mcp-manifest.json': '9580d83df88010a2575e08ce5c59121cb2b1363578baeb2a68bb6abf75de2240',
-  'codex/marrow-advisory/skills/marrow/SKILL.md': 'd80a4db4c6f532caa1bfcc7d2bad61edeec4e89aa4e274cbf2e1929cce9c35a5',
+  'codex/marrow-advisory/skills/marrow/SKILL.md': '169c89a56b8b504ec7ea3ea8c77c04e08a82b2e22c1f6396a67564bb9b9e97c0',
   'codex/marrow-advisory/skills/marrow/references/hosts.md': 'aea8c2be3feeae692677cde1b46487e4493620718d7aee23fd4265ff62d4a155',
   'codex/marrow/.codex-plugin/plugin.json': '6c772bfff5cdc4ce78072cda02de8639ed24e6c82347ee0273545dba329bc77e',
   'codex/marrow/package-lock.json': '70a87cedeb0b099d32245327492e3a5ba4e73a7af24af68d2ce6053cfd51cb07',
   'codex/marrow/package.json': '992754b4809addb2f19de3bc81ef87caf77ae97b14f0a8da73669b21b8a7559d',
   'codex/marrow/scripts/mcp-manifest.json': '9580d83df88010a2575e08ce5c59121cb2b1363578baeb2a68bb6abf75de2240',
-  'codex/marrow/skills/marrow/SKILL.md': 'd80a4db4c6f532caa1bfcc7d2bad61edeec4e89aa4e274cbf2e1929cce9c35a5',
+  'codex/marrow/skills/marrow/SKILL.md': '169c89a56b8b504ec7ea3ea8c77c04e08a82b2e22c1f6396a67564bb9b9e97c0',
   'codex/marrow/skills/marrow/references/hosts.md': 'aea8c2be3feeae692677cde1b46487e4493620718d7aee23fd4265ff62d4a155',
 };
 // The Windows CI commit (WIN26) sits on top of the candidate and adds only these files; T2-13 does not count them as a change of the
@@ -478,8 +478,13 @@ process.on('exit', () => { writeLog.call(fs, log, JSON.stringify(counts)); });
     }
     return n;
   };
+  // MCP 3.9.117 calls a risk gate with enforced:false warn-only (reviewed in the 3.9.117 notes). The baseline's initialize instructions are
+  // changed by exactly this one phrase, and only when it occurs exactly once; the candidate side is never changed, so any other difference still fails.
+  const WARN_ONLY_OLD = 'An advisory risk_gate.enforced:false is';
+  const WARN_ONLY_NEW = 'A warn-only risk_gate (enforced:false) is';
+  const withWarnOnlyWording = (n) => (n.text.split(WARN_ONLY_OLD).length === 2 ? { text: n.text.replace(WARN_ONLY_OLD, WARN_ONLY_NEW), paths: n.paths } : n);
   const sameApartFromVersions = (baseline, candidate, baselineVersion = BASELINE_VERSION, candidateVersion = PINNED_VERSION) => {
-    const b = withGateReceipt(withHonestFallback(normalizeVersions(withUpdateField(baseline.stdout), baselineVersion)));
+    const b = withWarnOnlyWording(withGateReceipt(withHonestFallback(normalizeVersions(withUpdateField(baseline.stdout), baselineVersion))));
     const c = normalizeVersions(candidate.stdout, candidateVersion);
     return baseline.status === candidate.status && baseline.stderr === candidate.stderr && b.text === c.text
       && b.paths.length > 0 && JSON.stringify(b.paths) === JSON.stringify(c.paths);
