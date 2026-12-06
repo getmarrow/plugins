@@ -34,7 +34,7 @@ const BASELINE_REF = process.env.T2_BASELINE_REF || '5c657b1c959846161a21b2c2dff
 const PREPIN_REF = 'ccbe0c329365e8903e8c2b9227e2c17050e512f9';
 // The fri-train tip that pinned MCP 3.9.105 (never published). T2-13 keeps it as a file anchor only: unpacked, compared, never installed.
 const OLD_REF = 'be64842b6120af91edc44854569124b38730614f';
-const PINNED_VERSION = '3.9.118'; // @getmarrow/mcp as pinned by this tree
+const PINNED_VERSION = '3.9.119'; // @getmarrow/mcp as pinned by this tree
 const PINNED_SDK_VERSION = '3.8.1'; // @getmarrow/sdk as pinned by this tree
 const PREPIN_SDK_VERSION = '3.7.67'; // @getmarrow/sdk as pinned by PREPIN_REF
 const BASELINE_VERSION = '3.9.106'; // @getmarrow/mcp as pinned by the baseline 5c657b1c (published)
@@ -168,13 +168,13 @@ const CODEX_FILE_SHA256 = {
   'codex/marrow-advisory/package-lock.json': '8c3baacb067c5c6d7a0f2cb64f3de97d8a19e7e746b12c8d8e6625b399415d7f',
   'codex/marrow-advisory/package.json': '968531e5de020e9dd32b1108dd78ee6e05bd93dde9f431087fdd069f47d95175',
   'codex/marrow-advisory/scripts/mcp-manifest.json': '9580d83df88010a2575e08ce5c59121cb2b1363578baeb2a68bb6abf75de2240',
-  'codex/marrow-advisory/skills/marrow/SKILL.md': '169c89a56b8b504ec7ea3ea8c77c04e08a82b2e22c1f6396a67564bb9b9e97c0',
+  'codex/marrow-advisory/skills/marrow/SKILL.md': 'b1e875cdf9be6d73cb281266b1a97140dbe48bf81b5b397a687f9aff7caf1f5d',
   'codex/marrow-advisory/skills/marrow/references/hosts.md': 'aea8c2be3feeae692677cde1b46487e4493620718d7aee23fd4265ff62d4a155',
   'codex/marrow/.codex-plugin/plugin.json': '6c772bfff5cdc4ce78072cda02de8639ed24e6c82347ee0273545dba329bc77e',
   'codex/marrow/package-lock.json': '70a87cedeb0b099d32245327492e3a5ba4e73a7af24af68d2ce6053cfd51cb07',
   'codex/marrow/package.json': '992754b4809addb2f19de3bc81ef87caf77ae97b14f0a8da73669b21b8a7559d',
   'codex/marrow/scripts/mcp-manifest.json': '9580d83df88010a2575e08ce5c59121cb2b1363578baeb2a68bb6abf75de2240',
-  'codex/marrow/skills/marrow/SKILL.md': '169c89a56b8b504ec7ea3ea8c77c04e08a82b2e22c1f6396a67564bb9b9e97c0',
+  'codex/marrow/skills/marrow/SKILL.md': 'b1e875cdf9be6d73cb281266b1a97140dbe48bf81b5b397a687f9aff7caf1f5d',
   'codex/marrow/skills/marrow/references/hosts.md': 'aea8c2be3feeae692677cde1b46487e4493620718d7aee23fd4265ff62d4a155',
 };
 // The Windows CI commit (WIN26) sits on top of the candidate and adds only these files; T2-13 does not count them as a change of the
@@ -877,13 +877,13 @@ process.on('exit', () => { writeLog.call(fs, log, JSON.stringify(counts)); });
       const distLine = (dir, line, file = 'cli.js') => (fs.readFileSync(path.join(dir, 'node_modules', '@getmarrow', 'mcp', 'dist', file), 'utf8').split('\n')[line - 1] || '');
       const CRASH_STATEMENT = '(0, index_1.validateBaseUrl)(rawBaseUrl)';
       const BASELINE_CRASH_LINE = 603;
-      const PINNED_CRASH_LINE = 719;
+      const PINNED_CRASH_LINE = 727;
       const crashFramesOk = Boolean(baselinePlug) && distLine(baselinePlug, BASELINE_CRASH_LINE).includes(CRASH_STATEMENT) && distLine(plug, PINNED_CRASH_LINE).includes(CRASH_STATEMENT);
       // A crash prints a stack trace that names the plugin folder and the launcher's own frames (line numbers); only those and the pinned frame differ.
       // The throw inside validateBaseUrl sits INDEX_SHIFT lines lower in the 3.9.116 dist/index.js than in the 3.9.106 one (same statement, measured below).
       // The baseline's dist/index.js frame lines are moved by exactly that shift; indexFramesOk reads the source line of every such frame in both dists and
       // requires the two lines to be equal text that names MARROW_BASE_URL, and at least one such frame. New regex: /dist\/index\.js:(\d+)/g, linear in the stderr length.
-      const INDEX_SHIFT = 2;
+      const INDEX_SHIFT = 5;
       const indexRefs = (t) => [...t.matchAll(/dist\/index\.js:(\d+)/g)].map((m) => Number(m[1]));
       const indexFramesOk = (t) => { const refs = indexRefs(t); return Boolean(baselinePlug) && refs.length > 0 && refs.every((n) => distLine(baselinePlug, n, 'index.js').includes('MARROW_BASE_URL') && distLine(baselinePlug, n, 'index.js') === distLine(plug, n + INDEX_SHIFT, 'index.js')); };
       const crashText = (t, line, shift = 0) => t.replace(/plugin-\d+/g, 'plugin-#').replace(/marrow-launch\.cjs:\d+:\d+/g, 'marrow-launch.cjs:#:#')
