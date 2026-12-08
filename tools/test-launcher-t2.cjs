@@ -34,7 +34,7 @@ const BASELINE_REF = process.env.T2_BASELINE_REF || '5c657b1c959846161a21b2c2dff
 const PREPIN_REF = 'ccbe0c329365e8903e8c2b9227e2c17050e512f9';
 // The fri-train tip that pinned MCP 3.9.105 (never published). T2-13 keeps it as a file anchor only: unpacked, compared, never installed.
 const OLD_REF = 'be64842b6120af91edc44854569124b38730614f';
-const PINNED_VERSION = '3.9.119'; // @getmarrow/mcp as pinned by this tree
+const PINNED_VERSION = '3.9.120'; // @getmarrow/mcp as pinned by this tree
 const PINNED_SDK_VERSION = '3.8.1'; // @getmarrow/sdk as pinned by this tree
 const PREPIN_SDK_VERSION = '3.7.67'; // @getmarrow/sdk as pinned by PREPIN_REF
 const BASELINE_VERSION = '3.9.106'; // @getmarrow/mcp as pinned by the baseline 5c657b1c (published)
@@ -125,8 +125,8 @@ const INLINE_KEY_FILES = Object.keys(INLINE_KEY_FILE_SHA256).sort();
 // The two vendored files of the MCP 3.9.109 pack that moved with the repin (tools/mcp-pins): the pack's own dist/codex-plugin-pins.js and the SHA256SUMS that holds its digest. T2-13 is a closed set,
 // so they are named and pinned to their sha256 the same way (F8 pattern). The check script beside them is byte-identical to the base and needs no name; SOURCE.md is already in PIN_FILES.
 const VENDOR_FILE_SHA256 = {
-  'tools/mcp-pins/SHA256SUMS': 'a91febc20df2497a78e447610627ee7299e3cc51d22ff3864f03a28ec4ae6d14',
-  'tools/mcp-pins/dist/codex-plugin-pins.js': 'fb8c933d044f2487f5ca68fa04fc83cfffcfd0de0704f373311e60a7c8a06489',
+  'tools/mcp-pins/SHA256SUMS': '7e2e9bfd57536051ed5fa719004667994a5b95ffd9ff34dba482ceec5f3c2c8c',
+  'tools/mcp-pins/dist/codex-plugin-pins.js': '96bc55b6ed323490d9ea946e42c2aea0e66f115f411e90211c2aea25cca8406d',
 };
 const VENDOR_FILES = Object.keys(VENDOR_FILE_SHA256).sort();
 // The base of the session-notice branch (the plugins final, pinned to MCP 3.9.106) and every file that branch moved against it: the launcher's
@@ -147,9 +147,9 @@ const UPDATE_FILES = ['plugins/marrow/.claude-plugin/icon.png', 'plugins/marrow/
 // Wave 3 non-pin additions: Antigravity CLI plugin, Cursor update skill, expanded CI workflow and codex-check updates.
 const WAVE3_FILE_SHA256 = {
   '.agents/plugins/marrow/hooks.json': '0319153cb6af3e4d4b38ab81abab382ef812043f23322a85d021bd8798a7f19a',
-  '.agents/plugins/marrow/mcp_config.json': '9a78394da049e8c4b5aeeeaad230441d5d2442b7b6cafd556fbf9c4025fd6cb3',
+  '.agents/plugins/marrow/mcp_config.json': '3ec4096c1a7d396afa8f841835f1c1573215c426b12fa5706b59095a6665f5b9',
   '.agents/plugins/marrow/plugin.json': 'b8bf80452064a2b09a6229f28a67d52c4dc48656dbbb76f53bfcfde5c61286f5',
-  '.agents/plugins/marrow/scripts/agy-hook.cjs': '1c8b33ac5678354b3c132a33627fe766fdf84940668d2923a625bb69b8ebcf28',
+  '.agents/plugins/marrow/scripts/agy-hook.cjs': '790eb251de2dbc5c9753b9c88ba95de413a03b7da4dbb6e26aa35305b2de68eb',
   '.agents/plugins/marrow/skills/marrow/SKILL.md': '79915bc72ed52ae18cd1ac8298e9e9ce9a27a9c2993e9794ec537f516027627c',
   '.github/workflows/plugin-checks.yml': '38517c62a5778c91b7c77bed38696088fb770e2aa605e06059b21fd2a4037a8f',
   'plugins/marrow-cursor/skills/update/SKILL.md': '9f983e1bc844d6cc893c275eae2b4bde1e209540061a9416a4c7eaf9538f315c',
@@ -491,6 +491,32 @@ process.on('exit', () => { writeLog.call(fs, log, JSON.stringify(counts)); });
       trace[0].inputSchema.properties.gateReceiptId = { type: 'string', description: GATE_RECEIPT_TRACE };
       trace[0].inputSchema.required = [];
       proof[0].inputSchema.properties.gateReceiptId = { type: 'string', description: GATE_RECEIPT_PROOF };
+      // MCP 3.9.120 adds Phase 1/2/4 parameters: marrow_commit.visibility (before model_usage),
+      // marrow_agent_runtime.request_owner_link, and marrow_buyer_proof compliance bundle filters.
+      const commit = tools.filter((t) => t && t.name === 'marrow_commit');
+      const runtime = tools.filter((t) => t && t.name === 'marrow_agent_runtime');
+      if (commit.length === 1 && runtime.length === 1) {
+        const cProps = commit[0].inputSchema.properties;
+        const rebuilt = {};
+        for (const [k, v] of Object.entries(cProps)) {
+          if (k === 'model_usage') {
+            rebuilt.visibility = { type: 'string', enum: ['shared', 'private'], description: 'Optional learning visibility scope: shared (team-visible) or private (agent-only).' };
+          }
+          rebuilt[k] = v;
+        }
+        commit[0].inputSchema.properties = rebuilt;
+        runtime[0].inputSchema.properties.request_owner_link = {
+          type: 'boolean',
+          description: 'Optional: when a person is at the session and the action is held, request Marrow to send the account owner a one-tap approval link.',
+        };
+        proof[0].inputSchema.properties.bundle = { type: 'boolean', description: 'Optional: when true, retrieve a paginated Ed25519-signed compliance audit bundle from GET /v1/agent/audit/bundle.' };
+        proof[0].inputSchema.properties.limit = { type: 'number', description: 'Optional page size when bundle is true.' };
+        proof[0].inputSchema.properties.cursor = { type: 'string', description: 'Optional pagination cursor when bundle is true.' };
+        proof[0].inputSchema.properties.from = { type: 'string', description: 'Optional ISO-8601 start timestamp filter when bundle is true.' };
+        proof[0].inputSchema.properties.to = { type: 'string', description: 'Optional ISO-8601 end timestamp filter when bundle is true.' };
+        proof[0].inputSchema.properties.decision = { type: 'string', description: 'Optional decision filter (e.g. allow, warn, review_required, block) when bundle is true.' };
+        proof[0].inputSchema.properties.agent_id = { type: 'string', description: 'Optional agent_id filter when bundle is true.' };
+      }
       lines[i] = JSON.stringify(value);
       return { text: lines.join('\n'), paths: n.paths };
     }
@@ -895,13 +921,13 @@ process.on('exit', () => { writeLog.call(fs, log, JSON.stringify(counts)); });
       const distLine = (dir, line, file = 'cli.js') => (fs.readFileSync(path.join(dir, 'node_modules', '@getmarrow', 'mcp', 'dist', file), 'utf8').split('\n')[line - 1] || '');
       const CRASH_STATEMENT = '(0, index_1.validateBaseUrl)(rawBaseUrl)';
       const BASELINE_CRASH_LINE = 603;
-      const PINNED_CRASH_LINE = 727;
+      const PINNED_CRASH_LINE = 767;
       const crashFramesOk = Boolean(baselinePlug) && distLine(baselinePlug, BASELINE_CRASH_LINE).includes(CRASH_STATEMENT) && distLine(plug, PINNED_CRASH_LINE).includes(CRASH_STATEMENT);
       // A crash prints a stack trace that names the plugin folder and the launcher's own frames (line numbers); only those and the pinned frame differ.
-      // The throw inside validateBaseUrl sits INDEX_SHIFT lines lower in the 3.9.116 dist/index.js than in the 3.9.106 one (same statement, measured below).
+      // The throw inside validateBaseUrl sits INDEX_SHIFT lines lower in the 3.9.120 dist/index.js than in the 3.9.106 one (same statement, measured below).
       // The baseline's dist/index.js frame lines are moved by exactly that shift; indexFramesOk reads the source line of every such frame in both dists and
       // requires the two lines to be equal text that names MARROW_BASE_URL, and at least one such frame. New regex: /dist\/index\.js:(\d+)/g, linear in the stderr length.
-      const INDEX_SHIFT = 5;
+      const INDEX_SHIFT = 8;
       const indexRefs = (t) => [...t.matchAll(/dist\/index\.js:(\d+)/g)].map((m) => Number(m[1]));
       const indexFramesOk = (t) => { const refs = indexRefs(t); return Boolean(baselinePlug) && refs.length > 0 && refs.every((n) => distLine(baselinePlug, n, 'index.js').includes('MARROW_BASE_URL') && distLine(baselinePlug, n, 'index.js') === distLine(plug, n + INDEX_SHIFT, 'index.js')); };
       const crashText = (t, line, shift = 0) => t.replace(/plugin-\d+/g, 'plugin-#').replace(/marrow-launch\.cjs:\d+:\d+/g, 'marrow-launch.cjs:#:#')

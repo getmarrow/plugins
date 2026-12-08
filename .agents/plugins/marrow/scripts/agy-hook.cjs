@@ -6,7 +6,7 @@
 const fs = require('fs');
 const { spawnSync } = require('child_process');
 
-const MCP_SPEC = '@getmarrow/mcp@3.9.119';
+const MCP_SPEC = '@getmarrow/mcp@3.9.120';
 const MODE = process.argv[2] || '';
 const ENTRYPOINTS = {
   'pre-action': { sub: 'gemini-pre-action-hook', event: 'PreToolUse', timeoutMs: 12000 },
