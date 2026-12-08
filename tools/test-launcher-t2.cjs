@@ -149,7 +149,7 @@ const WAVE3_FILE_SHA256 = {
   '.agents/plugins/marrow/hooks.json': '0319153cb6af3e4d4b38ab81abab382ef812043f23322a85d021bd8798a7f19a',
   '.agents/plugins/marrow/mcp_config.json': '3ec4096c1a7d396afa8f841835f1c1573215c426b12fa5706b59095a6665f5b9',
   '.agents/plugins/marrow/plugin.json': '86f1b0ebbcd3cd8f475cd2e1d4aa3242c8aa5326b78d6d93973d89c5c0662b71',
-  '.agents/plugins/marrow/scripts/agy-hook.cjs': '20d6fcadabcdc3894a9514e717c2b455d23c3908f267e736d90025601d143d92',
+  '.agents/plugins/marrow/scripts/agy-hook.cjs': '1b72553eb131a5c5c0ead504f890dfd7ed688846b4d90abf963621b6221f1470',
   '.agents/plugins/marrow/skills/marrow/SKILL.md': '79915bc72ed52ae18cd1ac8298e9e9ce9a27a9c2993e9794ec537f516027627c',
   '.github/workflows/plugin-checks.yml': '38517c62a5778c91b7c77bed38696088fb770e2aa605e06059b21fd2a4037a8f',
   'plugins/marrow-cursor/skills/update/SKILL.md': '9f983e1bc844d6cc893c275eae2b4bde1e209540061a9416a4c7eaf9538f315c',

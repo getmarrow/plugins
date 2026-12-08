@@ -170,8 +170,16 @@ function main() {
     emit(reason ? { decision: 'force_ask', reason } : { decision: 'force_ask' });
     return;
   }
-  // Allow only on explicit `allow` or the verified empty `{}` allow object from antigravity-pre-action-hook.
-  if (decision === 'allow' || (decision === '' && Object.keys(parsed).length === 0)) {
+  // Allow only on explicit `allow`, the verified empty `{}` allow object, or the
+  // strict neutral PreToolUse pass-through shape emitted by antigravity-pre-action-hook.
+  const isNeutralPreToolUsePass = Boolean(
+    hso
+    && Object.keys(parsed).every((k) => k === 'hookSpecificOutput' || k === 'systemMessage')
+    && hso.hookEventName === 'PreToolUse'
+    && hso.permissionDecision === undefined
+    && Object.keys(hso).every((k) => k === 'hookEventName' || k === 'additionalContext'),
+  );
+  if (decision === 'allow' || (decision === '' && Object.keys(parsed).length === 0) || isNeutralPreToolUsePass) {
     emit({ decision: 'allow' });
     return;
   }
