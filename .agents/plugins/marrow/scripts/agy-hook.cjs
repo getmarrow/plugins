@@ -2,17 +2,40 @@
 'use strict';
 // Antigravity CLI (agy) lifecycle hook bridge for Marrow.
 // Translates Antigravity camelCase stdin payloads into the pinned @getmarrow/mcp
-// hook contract and emits strict Antigravity protojson responses on stdout.
+// antigravity hook contract and emits strict Antigravity protojson responses on stdout.
+// Fails closed on PreToolUse whenever the hook fails to spawn, times out, exits
+// non-zero, or emits unreadable/unknown output.
 const fs = require('fs');
 const { spawnSync } = require('child_process');
 
 const MCP_SPEC = '@getmarrow/mcp@3.9.120';
 const MODE = process.argv[2] || '';
 const ENTRYPOINTS = {
-  'pre-action': { sub: 'gemini-pre-action-hook', event: 'PreToolUse', timeoutMs: 12000 },
-  'post-action': { sub: 'gemini-hook', event: 'PostToolUse', timeoutMs: 8000 },
-  stop: { sub: 'gemini-session-hook', event: 'Stop', timeoutMs: 8000 },
+  'pre-action': { sub: 'antigravity-pre-action-hook', event: 'PreToolUse', timeoutMs: 12000 },
+  'post-action': { sub: 'antigravity-hook', event: 'PostToolUse', timeoutMs: 8000 },
+  stop: { sub: 'antigravity-session-hook', event: 'Stop', timeoutMs: 8000 },
 };
+
+// Exact 17 primary Marrow MCP tool names (server `marrow` only; never bare wildcards).
+const PRIMARY_OWN_TOOLS = new Set([
+  'marrow_think',
+  'marrow_commit',
+  'marrow_model_usage',
+  'marrow_agent_status',
+  'marrow_value_report',
+  'marrow_decision_brief',
+  'marrow_agent_runtime',
+  'marrow_arbitrate',
+  'marrow_coordinate',
+  'marrow_replay_compare',
+  'marrow_completion_contracts',
+  'marrow_evaluate_completion_contract',
+  'marrow_governance_timeline',
+  'marrow_decision_trace',
+  'marrow_buyer_proof',
+  'marrow_workflow_gate',
+  'marrow_fleet_lessons',
+]);
 
 function emit(obj) {
   process.stdout.write(`${JSON.stringify(obj)}\n`);
@@ -32,9 +55,12 @@ function readStdinJson() {
 function isOwnMarrowTool(toolName, args) {
   if (typeof toolName !== 'string') return false;
   if (toolName === 'call_mcp_tool' && args && typeof args === 'object') {
-    return args.ServerName === 'marrow' && typeof args.ToolName === 'string' && args.ToolName.startsWith('marrow_');
+    return args.ServerName === 'marrow' && typeof args.ToolName === 'string' && PRIMARY_OWN_TOOLS.has(args.ToolName);
   }
-  return /^mcp__marrow__marrow_[a-z_]+$/.test(toolName) || /^marrow_[a-z_]+$/.test(toolName);
+  if (toolName.startsWith('mcp__marrow__')) {
+    return PRIMARY_OWN_TOOLS.has(toolName.slice('mcp__marrow__'.length));
+  }
+  return false;
 }
 
 function mapTool(toolCall) {
@@ -106,7 +132,13 @@ function main() {
     return;
   }
 
-  // pre-action: emit strict Antigravity PreToolUse protojson ({ decision, reason? }).
+  // pre-action: fail closed on spawn error, timeout, signal, or non-zero exit.
+  if (res.error || res.signal || res.status !== 0) {
+    emit({ decision: 'deny', reason: 'Marrow pre-action hook failed to run cleanly; action held until Marrow can verify it.' });
+    return;
+  }
+
+  // Parse strict JSON from stdout; fail closed on empty/corrupt/unrecognized output.
   let parsed = null;
   try {
     const out = (res.stdout || '').trim();
@@ -115,30 +147,36 @@ function main() {
     parsed = null;
   }
 
-  if (parsed && typeof parsed === 'object') {
-    const decision = String(parsed.decision || '').toLowerCase();
-    const reason = typeof parsed.reason === 'string' && parsed.reason
-      ? parsed.reason
-      : (typeof parsed.systemMessage === 'string' ? parsed.systemMessage : '');
-    if (decision === 'deny' || decision === 'block') {
-      emit(reason ? { decision: 'deny', reason } : { decision: 'deny', reason: 'Blocked by Marrow policy.' });
-      return;
-    }
-    if (decision === 'ask' || decision === 'force_ask') {
-      emit(reason ? { decision, reason } : { decision });
-      return;
-    }
-    if (decision === 'allow') {
-      emit({ decision: 'allow' });
-      return;
-    }
-  }
-
-  if (res.status !== 0 && res.status !== null) {
-    emit({ decision: 'ask', reason: 'Marrow pre-action hook did not return a valid decision; confirm before proceeding.' });
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    emit({ decision: 'deny', reason: 'Marrow pre-action hook returned an unreadable decision; action held.' });
     return;
   }
-  emit({ decision: 'allow' });
+
+  const hso = parsed.hookSpecificOutput && typeof parsed.hookSpecificOutput === 'object' ? parsed.hookSpecificOutput : null;
+  const rawDecision = hso && typeof hso.permissionDecision === 'string'
+    ? hso.permissionDecision
+    : (typeof parsed.decision === 'string' ? parsed.decision : '');
+  const decision = rawDecision.toLowerCase();
+  const reason = (hso && typeof hso.permissionDecisionReason === 'string' && hso.permissionDecisionReason)
+    || (typeof parsed.reason === 'string' && parsed.reason)
+    || (typeof parsed.systemMessage === 'string' && parsed.systemMessage)
+    || '';
+
+  if (decision === 'deny' || decision === 'block') {
+    emit({ decision: 'deny', reason: reason || 'Blocked by Marrow policy.' });
+    return;
+  }
+  if (decision === 'ask' || decision === 'force_ask') {
+    emit(reason ? { decision: 'force_ask', reason } : { decision: 'force_ask' });
+    return;
+  }
+  // Allow only on explicit `allow` or the verified empty `{}` allow object from antigravity-pre-action-hook.
+  if (decision === 'allow' || (decision === '' && Object.keys(parsed).length === 0)) {
+    emit({ decision: 'allow' });
+    return;
+  }
+
+  emit({ decision: 'deny', reason: 'Marrow pre-action hook returned an unrecognized decision; action held.' });
 }
 
 main();
