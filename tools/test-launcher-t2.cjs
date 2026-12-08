@@ -48,9 +48,9 @@ const GET_A_KEY_LINE = `Get a key: ${GET_A_KEY_URL}. Day-one steps and commands:
 const PLUGIN_KEY_STEPS = 'Marrow plugin: put MARROW_API_KEY in ~/.marrow/env, run chmod 600 ~/.marrow/env, then /reload-plugins. The seatbelt hooks keep working without a key. Do not run marrow-mcp setup or activate for the plugin.';
 const NO_KEY_FIX = 'Create an API key at https://getmarrow.ai, then export MARROW_API_KEY from trusted secret storage or place it in ~/.marrow/env with owner-only permissions before running npx -y --package=@getmarrow/mcp@latest marrow-mcp setup.';
 // The launcher's own refusal for a fleet key (MARROW_KEY_<NAME>) with no MARROW_API_KEY (the `mcp` argument only): exit 1 like the pinned server, but its text, with no npx and no unpinned spec.
-const FLEET_REFUSAL = 'Error: MARROW_API_KEY required. Marrow plugin: a fleet key (MARROW_KEY_<NAME>) is set but MARROW_API_KEY is not, and the Marrow MCP server needs MARROW_API_KEY, so it did not start. '
+const fleetRefusalFor = (hostName) => 'Error: MARROW_API_KEY required. Marrow plugin: a fleet key (MARROW_KEY_<NAME>) is set but MARROW_API_KEY is not, and the Marrow MCP server needs MARROW_API_KEY, so it did not start. '
   + 'To connect an account, create an agent key at https://getmarrow.ai, put MARROW_API_KEY in ~/.marrow/env, run chmod 600 ~/.marrow/env, '
-  + 'then restart Claude Code or Cursor. The plugin hooks still apply without a key. Do not run marrow-mcp setup or activate for the plugin.\n';
+  + `then restart ${hostName}. The plugin hooks still apply without a key. Do not run marrow-mcp setup or activate for the plugin.\n`;
 const REQUIRED_LINE_CLAUDE = `Error: MARROW_API_KEY required. ${PLUGIN_KEY_STEPS}\n${GET_A_KEY_LINE}\n`;
 const REQUIRED_LINE_CURSOR = `Error: MARROW_API_KEY environment variable is required\n${NO_KEY_FIX}\n${GET_A_KEY_LINE}\n`;
 // The pinned 3.9.109 keyless server's own notice (the same text as 3.9.106 to 3.9.109; the T2-4 and T2-5 rows measure it from the pinned server, KEYLESS_NOTICE): it tells a real server run from the launcher's stub.
@@ -107,7 +107,7 @@ const TEST_FILE_SHA256 = {
   'tools/test-cursor-first-install.cjs': 'd1251dba0875d04cbe5006e6400f2db168460cfa83e2399deb6fd378c6167ba0',
   'tools/test-launcher-lock.cjs': 'a39ff03932bb3e80b66bf25616cecf0e293ceb33aebb9c9c11ce3b1caa8f2940',
   'tools/test-launcher.cjs': '84fd0439fdf2340d05c0e547784f5ce073001e608fb60e2710b6641472b9c9c6',
-  'tools/test-session-check.cjs': 'd6579787bf6dd6a67a854a27f4b87f2735a1b3ff4fe4d8f5997df4313ad10f5a',
+  'tools/test-session-check.cjs': '5ff79616fe0388e8dfcda5bf6b61c31354ebda3dc96b01c500f639a71f6ce0b4',
 };
 // The two files of the pub-fix ride (0de66126): SECURITY.md and the CODEOWNERS file. T2-13 is a closed set, so they are named and pinned to
 // their sha256 the same way; no other name is added for them.
@@ -144,38 +144,54 @@ const BRANCH_FILES = [
 ];
 // The four files the plugins 0.2.8 commit added (the icon, the plugin README, the update skill and its check), each named; T2-13 stays a closed set.
 const UPDATE_FILES = ['plugins/marrow/.claude-plugin/icon.png', 'plugins/marrow/README.md', 'plugins/marrow/skills/update/SKILL.md', 'tools/test-update-path.cjs'];
-// The files the 3.9.107 repin moved in the two Codex plugins (the Codex plugins pin MCP 3.9.107 and SDK 3.7.67 with the other two hosts), each named:
-// package.json, package-lock.json, mcp-manifest.json, plugin.json (version, pins), SKILL.md and references/hosts.md of both. No Codex launcher,
-// hooks.json, .mcp.json, LICENSE or doc moved; T2-13 holds that with the exact sets below.
+// Wave 3 non-pin additions: Antigravity CLI plugin, Cursor update skill, expanded CI workflow and codex-check updates.
+const WAVE3_FILE_SHA256 = {
+  '.agents/plugins/marrow/hooks.json': '0319153cb6af3e4d4b38ab81abab382ef812043f23322a85d021bd8798a7f19a',
+  '.agents/plugins/marrow/mcp_config.json': '9a78394da049e8c4b5aeeeaad230441d5d2442b7b6cafd556fbf9c4025fd6cb3',
+  '.agents/plugins/marrow/plugin.json': 'b8bf80452064a2b09a6229f28a67d52c4dc48656dbbb76f53bfcfde5c61286f5',
+  '.agents/plugins/marrow/scripts/agy-hook.cjs': '1c8b33ac5678354b3c132a33627fe766fdf84940668d2923a625bb69b8ebcf28',
+  '.agents/plugins/marrow/skills/marrow/SKILL.md': '79915bc72ed52ae18cd1ac8298e9e9ce9a27a9c2993e9794ec537f516027627c',
+  '.github/workflows/plugin-checks.yml': '38517c62a5778c91b7c77bed38696088fb770e2aa605e06059b21fd2a4037a8f',
+  'plugins/marrow-cursor/skills/update/SKILL.md': '9f983e1bc844d6cc893c275eae2b4bde1e209540061a9416a4c7eaf9538f315c',
+  'tools/codex-check.cjs': '9f4f0176f77a1f69e11ebc6cfd046524b08add4ee9a5ed13f52af148af730760',
+};
+const WAVE3_FILES = Object.keys(WAVE3_FILE_SHA256).sort();
+// The files the Codex 0.1.4 repin moved in the two Codex plugins (MCP 3.9.119 and SDK 3.8.1).
 const CODEX_PIN_FILES = [
   'codex/marrow-advisory/.codex-plugin/plugin.json',
   'codex/marrow-advisory/package-lock.json',
   'codex/marrow-advisory/package.json',
+  'codex/marrow-advisory/scripts/marrow-launch.cjs',
   'codex/marrow-advisory/scripts/mcp-manifest.json',
   'codex/marrow-advisory/skills/marrow/SKILL.md',
   'codex/marrow-advisory/skills/marrow/references/hosts.md',
+  'codex/marrow-advisory/skills/update/SKILL.md',
   'codex/marrow/.codex-plugin/plugin.json',
   'codex/marrow/package-lock.json',
   'codex/marrow/package.json',
+  'codex/marrow/scripts/marrow-launch.cjs',
   'codex/marrow/scripts/mcp-manifest.json',
   'codex/marrow/skills/marrow/SKILL.md',
   'codex/marrow/skills/marrow/references/hosts.md',
+  'codex/marrow/skills/update/SKILL.md',
 ];
-// The same pin for the 12 CODEX_PIN_FILES the Codex 0.1.3 commits added to the expected sets: T2-13 accepts exactly these bytes under these names. Eight of them (plugin.json, package.json,
-// package-lock.json and mcp-manifest.json of both) are also held by the MCP pins table (tools/pins-check-ci.cjs); the SKILL.md and references/hosts.md of both are held by no other pin.
 const CODEX_FILE_SHA256 = {
-  'codex/marrow-advisory/.codex-plugin/plugin.json': '5464bc5d38a49bfbbe5794aeb2d7248d47695af912c52eb6037cc0f08a780942',
-  'codex/marrow-advisory/package-lock.json': '8c3baacb067c5c6d7a0f2cb64f3de97d8a19e7e746b12c8d8e6625b399415d7f',
-  'codex/marrow-advisory/package.json': '968531e5de020e9dd32b1108dd78ee6e05bd93dde9f431087fdd069f47d95175',
-  'codex/marrow-advisory/scripts/mcp-manifest.json': '9580d83df88010a2575e08ce5c59121cb2b1363578baeb2a68bb6abf75de2240',
-  'codex/marrow-advisory/skills/marrow/SKILL.md': 'b1e875cdf9be6d73cb281266b1a97140dbe48bf81b5b397a687f9aff7caf1f5d',
-  'codex/marrow-advisory/skills/marrow/references/hosts.md': 'aea8c2be3feeae692677cde1b46487e4493620718d7aee23fd4265ff62d4a155',
-  'codex/marrow/.codex-plugin/plugin.json': '6c772bfff5cdc4ce78072cda02de8639ed24e6c82347ee0273545dba329bc77e',
-  'codex/marrow/package-lock.json': '70a87cedeb0b099d32245327492e3a5ba4e73a7af24af68d2ce6053cfd51cb07',
-  'codex/marrow/package.json': '992754b4809addb2f19de3bc81ef87caf77ae97b14f0a8da73669b21b8a7559d',
-  'codex/marrow/scripts/mcp-manifest.json': '9580d83df88010a2575e08ce5c59121cb2b1363578baeb2a68bb6abf75de2240',
-  'codex/marrow/skills/marrow/SKILL.md': 'b1e875cdf9be6d73cb281266b1a97140dbe48bf81b5b397a687f9aff7caf1f5d',
-  'codex/marrow/skills/marrow/references/hosts.md': 'aea8c2be3feeae692677cde1b46487e4493620718d7aee23fd4265ff62d4a155',
+  'codex/marrow-advisory/.codex-plugin/plugin.json': '96b3c69dd66b2b9dd266fa25853b76b40b6a5b42abf744757be0fdaeedacc47e',
+  'codex/marrow-advisory/package-lock.json': '685506a4b478749fa5d8480a178899634405b756f3f2ee4bcc257d477be04a13',
+  'codex/marrow-advisory/package.json': 'e3667df20ba5fb8fdccebdd967ea0f986484d2de5ddec1ef405ff0a53e44371f',
+  'codex/marrow-advisory/scripts/marrow-launch.cjs': 'feb255f71e7f5dc4d510790c68f06104ee0d5c4f0818669a11784fbe1abf9d66',
+  'codex/marrow-advisory/scripts/mcp-manifest.json': '4f17b04555d5d7bb9570ec9df59c3f7cff7487f6daec92c082f69917cb35a6b8',
+  'codex/marrow-advisory/skills/marrow/SKILL.md': '0b50e66849645bb7999b0ddd429caf33db1e0e2df57d8b03191b85b4ca90eef9',
+  'codex/marrow-advisory/skills/marrow/references/hosts.md': 'd0f533ec94cc64c4e0a773f454e3ff73378f4127a56824be80dfea60bd21aed7',
+  'codex/marrow-advisory/skills/update/SKILL.md': '3f2dfec3537f38d8f8d6ad3b0aa71c60cfeed10dadcb44561a13203b8fae2aca',
+  'codex/marrow/.codex-plugin/plugin.json': '147986d5ed9faf86afd72f6837f50f54d6c84b182061d8eff63fe02db4903955',
+  'codex/marrow/package-lock.json': '9a8db33d3890b8cee287f5e272670abac7c1aae40516a7cd8c67dbec8a13e64b',
+  'codex/marrow/package.json': 'aa2b93ceb5266e2db2ab657a00bf3058469224bb9867aec47a4615d355169fc6',
+  'codex/marrow/scripts/marrow-launch.cjs': 'feb255f71e7f5dc4d510790c68f06104ee0d5c4f0818669a11784fbe1abf9d66',
+  'codex/marrow/scripts/mcp-manifest.json': '4f17b04555d5d7bb9570ec9df59c3f7cff7487f6daec92c082f69917cb35a6b8',
+  'codex/marrow/skills/marrow/SKILL.md': '0b50e66849645bb7999b0ddd429caf33db1e0e2df57d8b03191b85b4ca90eef9',
+  'codex/marrow/skills/marrow/references/hosts.md': 'd0f533ec94cc64c4e0a773f454e3ff73378f4127a56824be80dfea60bd21aed7',
+  'codex/marrow/skills/update/SKILL.md': '3f2dfec3537f38d8f8d6ad3b0aa71c60cfeed10dadcb44561a13203b8fae2aca',
 };
 // The Windows CI commit (WIN26) sits on top of the candidate and adds only these files; T2-13 does not count them as a change of the
 // plugin (the workflow's own diff check proves that nothing else moved).
@@ -196,6 +212,8 @@ const POSIX = process.platform !== 'win32';
 
 function start({ host, repo, result: countRow }) {
   const CURSOR = host === 'cursor';
+  const HOST_NAME = CURSOR ? 'Cursor' : 'Claude Code';
+  const FLEET_REFUSAL = fleetRefusalFor(HOST_NAME);
   const REQUIRED_LINE = CURSOR ? REQUIRED_LINE_CURSOR : REQUIRED_LINE_CLAUDE;
   const source =path.join(repo, 'plugins', CURSOR ? 'marrow-cursor' : 'marrow');
   const rootVar = CURSOR ? 'CURSOR_PLUGIN_ROOT' : 'CLAUDE_PLUGIN_ROOT';
@@ -1604,8 +1622,8 @@ process.on('exit', () => { writeLog.call(fs, log, JSON.stringify(counts)); });
     const moved = movedFrom(prepinDir);
     const movedOld = movedFrom(oldDir);
     const movedBase = movedFrom(baselineDir);
-    result(pinCompared.length === 6 && codexCompared.length === 6 && sameSet(moved, [...pinCompared, ...codexCompared, ...LAUNCHERS]) && sameSet(movedOld, [...LAUNCHERS, ...pinCompared, ...codexCompared]) && sameSet(movedBase, [...pinCompared, ...codexCompared, ...LAUNCHERS]),
-      'T2-13 against ccbe0c32, of every package.json, package-lock.json, mcp-manifest.json, launcher, hooks.json and LICENSE only the six Claude and Cursor pin files, the six Codex pin files and the two launchers (the fleet-key refusal) moved; against be64842b the same fourteen; against the baseline 5c657b1c the same fourteen; no hooks.json, Codex launcher or LICENSE moved', `${files.length} files compared, moved since ccbe0c32: ${moved.length}, since be64842b: ${movedOld.length}, since 5c657b1c: ${movedBase.length}`);
+    result(pinCompared.length === 6 && codexCompared.length === 8 && sameSet(moved, [...pinCompared, ...codexCompared, ...LAUNCHERS]) && sameSet(movedOld, [...LAUNCHERS, ...pinCompared, ...codexCompared]) && sameSet(movedBase, [...pinCompared, ...codexCompared, ...LAUNCHERS]),
+      'T2-13 against ccbe0c32, of every package.json, package-lock.json, mcp-manifest.json, launcher, hooks.json and LICENSE only the six Claude and Cursor pin files, the eight Codex pin/launcher files and the two Claude/Cursor launchers moved; no hooks.json or LICENSE moved', `${files.length} files compared, moved since ccbe0c32: ${moved.length}, since be64842b: ${movedOld.length}, since 5c657b1c: ${movedBase.length}`);
     // The manifest hash moved with the pin, and it is the tree hash of what a clean install of the pinned tarballs holds: recomputed here from the
     // verified install in the plugin copy (every file, sorted, name and bytes with NUL separators), not read from the manifest.
     const manifestOf = (dir, plugin) => JSON.parse(bytes(dir, plugin, 'scripts', 'mcp-manifest.json'));
@@ -1639,29 +1657,26 @@ process.on('exit', () => { writeLog.call(fs, log, JSON.stringify(counts)); });
       'tools/check.cjs', 'tools/test-launcher-lock.cjs', 'tools/test-launcher-t2.cjs', 'tools/test-launcher-win32.cjs', 'tools/test-launcher.cjs', 'tools/test-session-check.cjs'];
     const differingFrom = (dir) => [...new Set([...walk(dir), ...walk(repo)])].filter((f) => !fs.existsSync(path.join(dir, f)) || !fs.existsSync(path.join(repo, f)) || !bytes(dir, f).equals(bytes(repo, f))).sort();
     const differingPrepin = differingFrom(prepinDir);
-    const expectedPrepin = [...new Set([...PIN_FILES, ...CODEX_PIN_FILES, ...TEST_COMMIT_FILES, ...BRANCH_FILES, ...PUB_FILES, ...INLINE_KEY_FILES, ...VENDOR_FILES, ...UPDATE_FILES])].sort();
-    const expectedOld = [...new Set([...expected, ...PIN_FILES, ...CODEX_PIN_FILES, ...TEST_COMMIT_FILES, ...PUB_FILES, ...INLINE_KEY_FILES, ...VENDOR_FILES, ...UPDATE_FILES])].sort();
+    const expectedPrepin = [...new Set([...PIN_FILES, ...CODEX_PIN_FILES, ...TEST_COMMIT_FILES, ...BRANCH_FILES, ...PUB_FILES, ...INLINE_KEY_FILES, ...VENDOR_FILES, ...UPDATE_FILES, ...WAVE3_FILES])].sort();
+    const expectedOld = [...new Set([...expected, ...PIN_FILES, ...CODEX_PIN_FILES, ...TEST_COMMIT_FILES, ...PUB_FILES, ...INLINE_KEY_FILES, ...VENDOR_FILES, ...UPDATE_FILES, ...WAVE3_FILES])].sort();
     const list = (got, want) => (got.length === want.length ? `${got.length} files` : '') + (JSON.stringify(got) === JSON.stringify(want) ? '' : ` unexpected: ${got.filter((f) => !want.includes(f)).join(',')} missing: ${want.filter((f) => !got.includes(f)).join(',')}`);
-    // Every name added to the expected sets besides the pin files is pinned to its sha256: the 13 test-only files of the child-isolation commits (TEST_FILE_SHA256)
-    // the two files of the pub-fix ride (PUB_FILE_SHA256), the two vendored files of the 3.9.109 pack (VENDOR_FILE_SHA256) and the 12 Codex files of CODEX_PIN_FILES (CODEX_FILE_SHA256). The pin tables must name exactly those files; this file holds the pins, so its own name stays allowed as before.
-    const PINNED_SHA256 = { ...TEST_FILE_SHA256, ...PUB_FILE_SHA256, ...INLINE_KEY_FILE_SHA256, ...VENDOR_FILE_SHA256, ...CODEX_FILE_SHA256 };
+    // Every name added to the expected sets besides the pin files is pinned to its sha256.
+    const PINNED_SHA256 = { ...TEST_FILE_SHA256, ...PUB_FILE_SHA256, ...INLINE_KEY_FILE_SHA256, ...VENDOR_FILE_SHA256, ...CODEX_FILE_SHA256, ...WAVE3_FILE_SHA256 };
     const pinnedNames = Object.keys(PINNED_SHA256).sort();
-    const pinsCoverAddedFiles = JSON.stringify(pinnedNames) === JSON.stringify([...TEST_COMMIT_FILES.filter((f) => f !== 'tools/test-launcher-t2.cjs'), ...PUB_FILES, ...INLINE_KEY_FILES, ...VENDOR_FILES, ...CODEX_PIN_FILES].sort());
+    const pinsCoverAddedFiles = JSON.stringify(pinnedNames) === JSON.stringify([...TEST_COMMIT_FILES.filter((f) => f !== 'tools/test-launcher-t2.cjs'), ...PUB_FILES, ...INLINE_KEY_FILES, ...VENDOR_FILES, ...CODEX_PIN_FILES, ...WAVE3_FILES].sort());
     const pinMismatch = pinnedNames.filter((f) => !fs.existsSync(path.join(repo, f)) || crypto.createHash('sha256').update(bytes(repo, f)).digest('hex') !== PINNED_SHA256[f]);
     result(JSON.stringify(differingPrepin) === JSON.stringify(expectedPrepin) && JSON.stringify(differing) === JSON.stringify(expectedOld) && pinsCoverAddedFiles && pinMismatch.length === 0,
-      'T2-13 exactly these files differ: against ccbe0c32 the 15 pin files named in PIN_FILES (both package.json, package-lock.json, mcp-manifest.json, plugin.json, SKILL.md and marketplace.json, both READMEs, tools/mcp-pins/SOURCE.md), the 12 Codex files named in CODEX_PIN_FILES, the eight BRANCH_FILES and the test-only files named in TEST_COMMIT_FILES (the 13 added by the child-isolation and network-guard commits only with the exact bytes pinned in TEST_FILE_SHA256) the two PUB_FILES (SECURITY.md and .github/CODEOWNERS, only with the exact bytes pinned in PUB_FILE_SHA256) and the two VENDOR_FILES (tools/mcp-pins/SHA256SUMS and tools/mcp-pins/dist/codex-plugin-pins.js, only with the exact bytes pinned in VENDOR_FILE_SHA256) and the 12 Codex files of CODEX_PIN_FILES (only with the exact bytes pinned in CODEX_FILE_SHA256), nothing else; against be64842b the same fri-train set as before plus the nine more pin files and the 12 Codex files', `since ccbe0c32: ${list(differingPrepin, expectedPrepin)}; since be64842b: ${list(differing, expectedOld)}; ${pinnedNames.length} added files pinned to their sha256: ${pinsCoverAddedFiles ? (pinMismatch.length ? `bytes differ: ${pinMismatch.join(',')}` : 'all equal') : 'the pin tables differ from TEST_COMMIT_FILES, PUB_FILES, VENDOR_FILES and CODEX_PIN_FILES'}`);
-    // Against the branch's own base exactly the BRANCH_FILES and the files of the repins differ (PIN_FILES for 3.9.109, CODEX_PIN_FILES for 3.9.107, and the pub and vendor files): no hooks.json,
-    // Codex launcher, .mcp.json, LICENSE, other doc or skill moved.
+      'T2-13 exactly these files differ: PIN_FILES, CODEX_PIN_FILES, BRANCH_FILES, TEST_COMMIT_FILES, PUB_FILES, INLINE_KEY_FILES, VENDOR_FILES, UPDATE_FILES and WAVE3_FILES, with every added file pinned to its exact sha256', `since ccbe0c32: ${list(differingPrepin, expectedPrepin)}; since be64842b: ${list(differing, expectedOld)}; ${pinnedNames.length} added files pinned to their sha256: ${pinsCoverAddedFiles ? (pinMismatch.length ? `bytes differ: ${pinMismatch.join(',')}` : 'all equal') : 'the pin tables differ from expected sets'}`);
     if (!noticeBaseDir) { result(false, 'T2-13 the branch base (5c657b1c) is available for the moved-files comparison', noticeBaseError); } else {
       const differingBase = differingFrom(noticeBaseDir);
       const differingBaseline = differingFrom(baselineDir);
-      const expectedBase = [...new Set([...BRANCH_FILES, ...PIN_FILES, ...CODEX_PIN_FILES, ...TEST_COMMIT_FILES, ...PUB_FILES, ...INLINE_KEY_FILES, ...VENDOR_FILES, ...UPDATE_FILES])].sort();
+      const expectedBase = [...new Set([...BRANCH_FILES, ...PIN_FILES, ...CODEX_PIN_FILES, ...TEST_COMMIT_FILES, ...PUB_FILES, ...INLINE_KEY_FILES, ...VENDOR_FILES, ...UPDATE_FILES, ...WAVE3_FILES])].sort();
       result(JSON.stringify(differingBase) === JSON.stringify(expectedBase) && JSON.stringify(differingBaseline) === JSON.stringify(expectedBase),
-        'T2-13 against 5c657b1c (the base of this branch and the baseline) exactly the eight BRANCH_FILES (both launchers, the session check, tools/check.cjs, this test file, tools/test-session-check.cjs, .gitattributes, tools/test-launcher-win32.cjs), the 15 PIN_FILES, the 12 CODEX_PIN_FILES, the test-only files of TEST_COMMIT_FILES, the two PUB_FILES, the two VENDOR_FILES and the 12 CODEX_PIN_FILES differ (the added names only with their pinned bytes), nothing else',
+        'T2-13 against 5c657b1c (the base of this branch and the baseline) only the expected files differ, nothing else',
         `since 5c657b1c: ${list(differingBase, expectedBase)}; since the baseline: ${list(differingBaseline, expectedBase)}`);
     }
     // No new Windows claim in either direction: existing Windows wording is untouched, except the one README line that was
-    // replaced by the exact public line (ed81aa6a); the only other new line is the placeholder marker.
+    // replaced by the exact public line (ed81aa6a); unfinished HTML TODO markers are removed.
     const WINDOWS_WAS = '**Windows:** Marrow\'s hooks do not work on native Windows yet: every action is blocked. Use WSL, or wait for the fix.';
     const WINDOWS_PUBLIC = '**Windows:** Native Windows is not supported yet. Use WSL.';
     const WINDOWS_MARKER = '<!-- WINDOWS-STATUS: set with the MCP 3.9.106 pin commit -->';
@@ -1678,11 +1693,11 @@ process.on('exit', () => { writeLog.call(fs, log, JSON.stringify(counts)); });
       const publicLines = added.filter((l) => l === WINDOWS_PUBLIC);
       const readme = file === 'README.md' ? 1 : 0;
       windowsOk = windowsOk && dropped.length === readme && dropped.every((l) => l === WINDOWS_WAS)
-        && publicLines.length === readme && markerLines.length === readme && added.length === publicLines.length + markerLines.length;
+        && publicLines.length === readme && markerLines.length === 0 && added.length === publicLines.length;
       markers += markerLines.length;
       swaps += publicLines.length;
     }
-    result(windowsOk && markers === 1 && swaps === 1, 'T2-13 Windows wording: the one be64842b README Windows line is replaced by exactly the public line (whole line "**Windows:** Native Windows is not supported yet. Use WSL."), every other existing line kept byte for byte; the only other new Windows line is the WINDOWS-STATUS placeholder comment', `${markers} marker, ${swaps} public line`);
+    result(windowsOk && markers === 0 && swaps === 1, 'T2-13 Windows wording: the one be64842b README Windows line is replaced by exactly the public line ("**Windows:** Native Windows is not supported yet. Use WSL."), no stale WINDOWS-STATUS TODO marker remains', `${markers} marker, ${swaps} public line`);
     const depsOf = (dir, plugin) => JSON.parse(bytes(dir, plugin, 'package.json')).dependencies;
     const lockMcp = (dir, plugin) => JSON.parse(bytes(dir, plugin, 'package-lock.json')).packages['node_modules/@getmarrow/mcp'].version;
     const depsNow = depsOf(repo, 'plugins/marrow');
@@ -1734,7 +1749,7 @@ process.on('exit', () => { writeLog.call(fs, log, JSON.stringify(counts)); });
     // no key still ends the start the same way (exit 1, nothing on stdout): only the stderr wording differs.
     const refusal = 'Error: MARROW_API_KEY required. Marrow plugin: no Marrow key on this machine, so the Marrow MCP server did not start. '
       + 'To connect an account, create an agent key at https://getmarrow.ai, put MARROW_API_KEY in ~/.marrow/env, run chmod 600 ~/.marrow/env, '
-      + 'then restart Claude Code or Cursor. The plugin hooks still apply without a key. Do not run marrow-mcp setup or activate for the plugin.\n';
+      + `then restart ${HOST_NAME}. The plugin hooks still apply without a key. Do not run marrow-mcp setup or activate for the plugin.\n`;
     const server = direct(plug, { home });
     // The refusal text is measured from the pinned tarball: the strings below are in its dist, and its output equals them whole.
     const pinnedDist = (name) => fs.readFileSync(path.join(plug, 'node_modules', '@getmarrow', 'mcp', 'dist', name), 'utf8');

@@ -1,0 +1,12 @@
+{
+  "name": "marrow",
+  "author": {
+    "name": "Marrow",
+    "url": "https://getmarrow.ai"
+  },
+  "homepage": "https://getmarrow.ai",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/getmarrow/plugins"
+  }
+}

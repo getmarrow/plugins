@@ -5,7 +5,8 @@
 //
 // Only a copy whose files match mcp-manifest.json byte for byte ever runs:
 //   1. node_modules in this plugin, if present;
-//   2. otherwise a private copy in the plugin data directory (${PLUGIN_DATA}), installed once with
+//   2. an already-verified copy in ~/.marrow/runtime/mcp/<version>/node_modules (read-only reuse);
+//   3. otherwise a private copy in the plugin data directory (${PLUGIN_DATA}), installed once with
 //      `npm ci` from the same lockfile (install scripts off, outside the project directory) and
 //      checked against the manifest.
 // Only `prepare` (the SessionStart hook) and the MCP server install that copy. The tool hooks have a
@@ -14,6 +15,7 @@
 // When no verified copy can be loaded, the pre-action hook holds the tool call (fail closed) and
 // the other entrypoints exit with a non-blocking error.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
@@ -33,7 +35,8 @@ const ENTRYPOINTS = new Set([
 ]);
 const NPM_TIMEOUT_MS = 120000;
 const LOCK_WAIT_MS = 150000;
-const LOCK_STALE_MS = 300000;
+const LOCK_STALE_MS = 120000;
+const MIN_NODE_MAJOR = 18;
 
 const args = process.argv.slice(2);
 
@@ -129,6 +132,18 @@ function privateDir(dir) {
   }
 }
 
+function sharedRuntimeCopy(manifest) {
+  try {
+    const home = os.homedir();
+    if (!home) return null;
+    const base = path.join(home, '.marrow', 'runtime', 'mcp', manifest.mcp.version);
+    if (!privateDir(base)) return null;
+    return verifiedEntry(manifest, path.join(base, 'node_modules'));
+  } catch {
+    return null;
+  }
+}
+
 function npmCommand() {
   const bin = path.dirname(process.execPath);
   const candidates = POSIX
@@ -145,6 +160,17 @@ function npmCommand() {
   return POSIX ? { file: 'npm', prefix: [] } : null;
 }
 
+function npmEnv() {
+  const clean = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (key === 'MARROW_API_KEY' || key === 'MARROW_KEY' || key.startsWith('MARROW_KEY_')) continue;
+    clean[key] = value;
+  }
+  clean.npm_config_ignore_scripts = 'true';
+  clean.npm_config_update_notifier = 'false';
+  return clean;
+}
+
 function removeQuietly(target) {
   try {
     fs.rmSync(target, { recursive: true, force: true });
@@ -155,6 +181,31 @@ function removeQuietly(target) {
 
 function sleep(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function ownerGone(lock) {
+  try {
+    const raw = fs.readFileSync(path.join(lock, 'owner'), 'utf8').trim();
+    const pid = Number(raw.split(':')[0]);
+    if (!Number.isInteger(pid) || pid <= 0) return false;
+    try {
+      process.kill(pid, 0);
+      return false;
+    } catch (err) {
+      return Boolean(err && err.code === 'ESRCH');
+    }
+  } catch {
+    return false;
+  }
+}
+
+function releaseLock(lock, token) {
+  try {
+    const raw = fs.readFileSync(path.join(lock, 'owner'), 'utf8').trim();
+    if (raw === `${process.pid}:${token}`) removeQuietly(lock);
+  } catch {
+    // lock already gone or replaced by another owner
+  }
 }
 
 function installCopy(data, id, manifest) {
@@ -170,7 +221,7 @@ function installCopy(data, id, manifest) {
     const result = spawnSync(npm.file, [...npm.prefix, 'ci', '--ignore-scripts', '--no-bin-links', '--omit=dev',
       '--no-audit', '--no-fund', '--loglevel=error'], {
       cwd: stage,
-      env: { ...process.env, npm_config_ignore_scripts: 'true', npm_config_update_notifier: 'false' },
+      env: npmEnv(),
       stdio: 'ignore',
       timeout: NPM_TIMEOUT_MS,
       windowsHide: true,
@@ -217,13 +268,19 @@ function dataCopy(manifest, install) {
     return null;
   }
   const lock = path.join(data, `${id}.lock`);
+  const token = crypto.randomBytes(8).toString('hex');
   const deadline = Date.now() + LOCK_WAIT_MS;
   while (Date.now() < deadline) {
     try {
       fs.mkdirSync(lock, { mode: 0o700 });
+      fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}:${token}\n`, { mode: 0o600 });
     } catch {
       try {
-        if (Date.now() - fs.statSync(lock).mtimeMs > LOCK_STALE_MS) removeQuietly(lock);
+        const lstat = fs.lstatSync(lock);
+        const ageMs = Date.now() - lstat.mtimeMs;
+        if (!lstat.isDirectory() || ageMs > LOCK_STALE_MS || (ageMs > 2000 && ownerGone(lock))) {
+          removeQuietly(lock);
+        }
       } catch {
         // lock released meanwhile
       }
@@ -238,21 +295,18 @@ function dataCopy(manifest, install) {
       removeQuietly(dir);
       return installCopy(data, id, manifest) ? check() : null;
     } finally {
-      removeQuietly(lock);
+      releaseLock(lock, token);
     }
   }
   return null;
 }
 
 function main() {
+  const major = Number(String(process.versions.node || '').split('.')[0]);
+  if (!Number.isInteger(major) || major < MIN_NODE_MAJOR) {
+    return fail(`Node.js ${MIN_NODE_MAJOR}+ is required (found ${process.version}).`);
+  }
   if (args.length === 0) {
-    // A hook whose host dropped its arguments must never fall into MCP-server mode: the server
-    // waits on stdin and times out, which fails open. The server is started only by the explicit
-    // `mcp` argument in the plugin's MCP config. This path prints one line to stderr, nothing to stdout,
-    // and exits 2 without starting anything. What exit 2 does depends on the event: on Claude Code Stop
-    // it keeps the agent going (stderr goes to the model); on PreToolUse it blocks the tool call; on
-    // UserPromptSubmit it blocks the prompt; on result and session events it blocks nothing. No shipped
-    // hook command reaches this path, because each one names its entrypoint inline.
     process.stderr.write('Marrow plugin: no entrypoint given (the MCP server needs the explicit "mcp" argument). Nothing was started.\n');
     process.exitCode = 2;
     return;
@@ -265,7 +319,9 @@ function main() {
   const manifest = loadManifest();
   if (!manifest) return fail('its pinned @getmarrow/mcp manifest is missing or does not match package.json.');
   const install = args[0] === MCP_MODE || args[0] === PREPARE;
-  const entry = verifiedEntry(manifest, path.join(ROOT, 'node_modules')) || dataCopy(manifest, install);
+  const entry = verifiedEntry(manifest, path.join(ROOT, 'node_modules'))
+    || sharedRuntimeCopy(manifest)
+    || dataCopy(manifest, install);
   if (!entry) return fail('could not load a verified copy of the pinned @getmarrow/mcp.');
   if (args[0] === PREPARE) return;
   process.argv = [process.argv[0], entry, ...(args[0] === MCP_MODE ? [] : args)];

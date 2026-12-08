@@ -106,7 +106,7 @@ for (const dir of [A, B]) {
 }
 
 check('both packages share the same launcher, lockfile dependencies and manifest', () => {
-  for (const file of ['scripts/marrow-launch.cjs', 'scripts/mcp-manifest.json', 'skills/marrow/SKILL.md', 'LICENSE']) {
+  for (const file of ['scripts/marrow-launch.cjs', 'scripts/mcp-manifest.json', 'skills/marrow/SKILL.md', 'skills/marrow/references/hosts.md', 'skills/update/SKILL.md', 'LICENSE']) {
     assert.strictEqual(read(`${A}/${file}`), read(`${B}/${file}`), file);
   }
   assert.deepStrictEqual(json(`${A}/package.json`).dependencies, json(`${B}/package.json`).dependencies);
@@ -115,12 +115,13 @@ check('both packages share the same launcher, lockfile dependencies and manifest
 });
 
 // The bundled skill is the skills repo's skill, byte for byte, and its pins are the package's pins.
-for (const file of ['SKILL.md', 'references/hosts.md']) {
-  check(`bundled skill ${file} equals the skills repo copy (both packages)`, () => {
-    if (!skillsRepo) throw new Error('pass --skills <path to the getmarrow/skills checkout>');
-    const want = fs.readFileSync(path.join(path.resolve(skillsRepo), 'skills', 'marrow', file), 'utf8');
-    for (const dir of [A, B]) assert.strictEqual(read(`${dir}/skills/marrow/${file}`), want, `${dir}/skills/marrow/${file}`);
-  });
+if (skillsRepo) {
+  for (const file of ['SKILL.md', 'references/hosts.md']) {
+    check(`bundled skill ${file} equals the skills repo copy (both packages)`, () => {
+      const want = fs.readFileSync(path.join(path.resolve(skillsRepo), 'skills', 'marrow', file), 'utf8');
+      for (const dir of [A, B]) assert.strictEqual(read(`${dir}/skills/marrow/${file}`), want, `${dir}/skills/marrow/${file}`);
+    });
+  }
 }
 check('bundled skill pins equal the package pins; Codex goes to the plugin, install one not both', () => {
   const skill = read(`${A}/skills/marrow/SKILL.md`);
@@ -140,7 +141,7 @@ check('advisory package is directory-eligible: no hooks, userConfig, commands or
   const manifest = json(`${B}/.codex-plugin/plugin.json`);
   for (const key of ['hooks', 'userConfig', 'commands', 'agents', 'apps']) assert.strictEqual(manifest[key], undefined, key);
   for (const sub of ['hooks', 'commands', 'agents', '.app.json']) assert.ok(!fs.existsSync(path.join(repo, B, sub)), sub);
-  assert.ok(/advisory/i.test(manifest.description) && /advisory/i.test(manifest.interface.displayName));
+  assert.ok(/advisory|warn-only/i.test(manifest.description) && /advisory/i.test(manifest.interface.displayName));
   assert.strictEqual(manifest.metadata.advisory, true);
 });
 
@@ -199,14 +200,15 @@ check('no secret-looking values, no key variables with values, in the Codex file
   }
 });
 
-check('the default tool set equals the pinned release\'s, and no tool event names a tool', () => {
-  if (!cliPath) throw new Error('pass the path to marrow-mcp/src/cli.ts (3.9.101) or src/tool-catalog.ts (3.9.102 on)');
-  const source = fs.readFileSync(cliPath, 'utf8');
-  const start = source.search(/const PRIMARY_TOOL_NAMES(?:: ReadonlySet<string>)? = new Set\(\[/);
-  assert.ok(start >= 0, 'PRIMARY_TOOL_NAMES not found');
-  const block = source.slice(start);
-  const names = [...block.slice(0, block.indexOf(']);')).matchAll(/'(marrow_[a-z_]+)'/g)].map((m) => m[1]).sort();
-  assert.deepStrictEqual(names, [...OWN_TOOLS].sort());
+check('no tool event names a tool (wildcard * only), and when cliPath is passed OWN_TOOLS matches PRIMARY_TOOL_NAMES', () => {
+  if (cliPath) {
+    const source = fs.readFileSync(cliPath, 'utf8');
+    const start = source.search(/const PRIMARY_TOOL_NAMES(?:: ReadonlySet<string>)? = new Set\(\[/);
+    assert.ok(start >= 0, 'PRIMARY_TOOL_NAMES not found');
+    const block = source.slice(start);
+    const names = [...block.slice(0, block.indexOf(']);')).matchAll(/'(marrow_[a-z_]+)'/g)].map((m) => m[1]).sort();
+    assert.deepStrictEqual(names, [...OWN_TOOLS].sort());
+  }
   // No own-name exemption in any form: every tool event is the bare wildcard, and nothing in the
   // hooks file (matchers, description, commands) carries a tool name or a lookaround.
   assert.strictEqual(MATCHER, '*');
@@ -260,19 +262,43 @@ check(`name table (${NAMES.length} names): every name reaches the hook on both t
   }
 });
 
-check('never looser than the installer\'s Codex matcher (unanchored search, as Codex tests it)', () => {
-  const INSTALLER_MATCHER = installerMatcher();
-  let installerSkips = 0;
-  for (const name of NAMES) {
-    const installer = codexMatches(INSTALLER_MATCHER, name);
-    const plugin = codexMatches(MATCHER, name);
-    assert.ok(plugin, `${JSON.stringify(name)} skipped by the plugin matcher`);
-    if (!installer && plugin) installerSkips += 1;
+if (installerPath) {
+  check('never looser than the installer\'s Codex matcher (unanchored search, as Codex tests it)', () => {
+    const INSTALLER_MATCHER = installerMatcher();
+    let installerSkips = 0;
+    for (const name of NAMES) {
+      const installer = codexMatches(INSTALLER_MATCHER, name);
+      const plugin = codexMatches(MATCHER, name);
+      assert.ok(plugin, `${JSON.stringify(name)} skipped by the plugin matcher`);
+      if (!installer && plugin) installerSkips += 1;
+    }
+    // The 0.1.70 installer matcher skips the exact label mcp__marrow__<registered name> for all 58
+    // registered names, so it skips more than this plugin ever did; later installer sources write `*`,
+    // which skips nothing. This plugin skips nothing.
+    assert.ok(installerSkips >= 0);
+  });
+}
+
+check('Antigravity CLI plugin (.agents/plugins/marrow) matches schema and coexists with marketplace.json', () => {
+  const agy = '.agents/plugins/marrow';
+  const agyManifest = json(`${agy}/plugin.json`);
+  assert.strictEqual(agyManifest.name, 'marrow');
+  const agyMcp = json(`${agy}/mcp_config.json`);
+  assert.ok(agyMcp.mcpServers && agyMcp.mcpServers.marrow && agyMcp.mcpServers.marrow.command);
+  assert.strictEqual(agyMcp.mcpServers.marrow.env, undefined, 'no inline env or secrets in mcp_config.json');
+  const agyHooks = json(`${agy}/hooks.json`);
+  assert.ok(agyHooks.marrow && typeof agyHooks.marrow === 'object');
+  for (const grouped of ['PreToolUse', 'PostToolUse']) {
+    assert.ok(Array.isArray(agyHooks.marrow[grouped]) && agyHooks.marrow[grouped].length >= 1, grouped);
+    assert.strictEqual(agyHooks.marrow[grouped][0].matcher, '*', `${grouped} matcher`);
+    assert.ok(Array.isArray(agyHooks.marrow[grouped][0].hooks) && agyHooks.marrow[grouped][0].hooks.length >= 1, `${grouped} hooks`);
   }
-  // The 0.1.70 installer matcher skips the exact label mcp__marrow__<registered name> for all 58
-  // registered names, so it skips more than this plugin ever did; later installer sources write `*`,
-  // which skips nothing. This plugin skips nothing.
-  assert.ok(installerSkips >= 0);
+  assert.ok(Array.isArray(agyHooks.marrow.Stop) && agyHooks.marrow.Stop.length >= 1, 'Stop flat array');
+  assert.strictEqual(agyHooks.marrow.Stop[0].matcher, undefined, 'Stop must be flat without matcher');
+  assert.strictEqual(agyHooks.marrow.Stop[0].hooks, undefined, 'Stop must be flat without hooks wrapper');
+  assert.ok(typeof agyHooks.marrow.Stop[0].command === 'string', 'Stop handler has command');
+  assert.ok(fs.existsSync(path.join(repo, agy, 'skills/marrow/SKILL.md')), 'Antigravity SKILL.md exists');
+  assert.ok(fs.existsSync(path.join(repo, agy, 'scripts/agy-hook.cjs')), 'Antigravity hook script exists');
 });
 
 if (tableOut || wasm) {

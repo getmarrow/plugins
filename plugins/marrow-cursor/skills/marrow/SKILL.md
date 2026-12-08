@@ -1,6 +1,6 @@
 ---
 name: marrow
-description: Marrow approval and proof rules for this Cursor session. Use before consequential actions (deploy, publish, release, push or merge to a protected branch, database migration, credential or secret access, production config, destructive commands), when a Marrow hook holds or blocks a tool call, when Marrow says it has no API key, when Marrow reports a client update, or when the user asks to set up, update or remove Marrow.
+description: Marrow approval and proof rules for this Cursor session. Use before consequential actions (deploy, publish, release, push or merge to a protected branch, database migration, credential or secret access, production config, destructive commands), when a Marrow hook holds or blocks a tool call, when Marrow says it has no API key, when Marrow reports a client update, or when the user asks to set up, update or remove Marrow. Stay quiet and skip Marrow MCP calls on routine low-risk work.
 ---
 
 # Marrow
@@ -12,11 +12,12 @@ Marrow is the approval and proof layer for agent actions. The Marrow plugin for 
 
 ## Rules
 
-1. Before a consequential action, call the Marrow `marrow_agent_runtime` tool and follow its decision: `allow`, `warn`, `review_required` or `block`. `review_required` and `block` do not grant permission. Reuse `runtime.decision_id` when its completion contract names a created decision; keep `runtime.runtime_authorization.id` separate as `gate_receipt_id`.
-2. When a hook holds a call, tell the person what is waiting and why, carry on with other work, and retry only after they approve in Cursor's own prompt or with the typed reply the hook shows them. Never approve, write or claim an approval yourself, and never ask anyone to log in to a dashboard to approve.
-3. Never edit, disable or work around Marrow's hooks, this plugin's files, `.cursor/hooks.json`, Cursor settings or permission rules to get past a hold, and never ask the person to do so.
-4. After meaningful work, record the real result with `marrow_commit`. Only `committed: true` confirms closure. Leave unfinished work visible; never invent success.
-5. If Marrow is unavailable (no connection or a server error) or does not answer in time, the hook says so and the routine action runs. That is not a policy denial. High-risk actions are held until Marrow answers; try them again then. When Marrow is unavailable, the record stays queued locally and is sent when Marrow answers.
+1. **Stay quiet on routine low-risk work.** Skip Marrow MCP calls for ordinary reads, searches, local tests and routine edits. Call Marrow only for consequential actions, holds, or when the user asks.
+2. **Gate consequential actions.** Before a consequential action, call `marrow_agent_runtime` and follow its decision: `allow`, `warn`, `review_required` or `block`. `review_required` and `block` do not grant permission. Reuse `runtime.decision_id` when its completion contract names a created decision; keep `runtime.runtime_authorization.id` separate as `gate_receipt_id`. Linked receipts carry across long workflows up to 120 minutes.
+3. **Honor the approval trust path.** When a hook holds a call, tell the person what is waiting and why, carry on with other work, and retry only after they approve in Cursor's own prompt or with the typed reply the hook shows them. Never approve, write or claim an approval yourself, and never ask anyone to log in to a dashboard to approve.
+4. **Never bypass Marrow.** Never edit, disable or work around Marrow's hooks, this plugin's files, `.cursor/hooks.json`, Cursor settings or permission rules to get past a hold, and never ask the person to do so.
+5. **Learn, commit and export proof.** Check `marrow_fleet_lessons` for Day-1 shared team lessons before risky unfamiliar work. After meaningful work, record the real result with `marrow_commit` (only `committed: true` confirms closure; leave unfinished work visible and never invent success). For Ed25519-signed compliance exports of a decision or receipt chain, use `marrow_buyer_proof` (or `marrow-mcp audit-bundle`).
+6. **Offline behavior.** If Marrow is unavailable (no connection or a server error) or does not answer in time, the hook says so and the routine action runs. That is not a policy denial. High-risk actions are held until Marrow answers; try them again then. When Marrow is unavailable, the record stays queued locally and is sent when Marrow answers.
 
 ## No key yet
 
@@ -47,4 +48,4 @@ If a call is held with "Marrow plugin: ... could not load a verified copy" or ".
 
 ## Updates and removal
 
-The plugin pins its packages and never updates itself or any other package. When Marrow returns a `client_update` notice, tell the owner to update Marrow from Cursor's Settings → Plugins. To remove Marrow from Cursor, the owner uninstalls it there, then runs `rm -rf ~/.marrow/cursor-plugin` to remove the plugin's package copy. Uninstalling removes the hooks and the MCP server with it.
+The plugin pins its packages and never updates itself or any other package. When Marrow returns a `client_update` notice, tell the owner to update Marrow from Cursor's Settings -> Plugins (or use the `update` skill), then restart Cursor. To remove Marrow from Cursor, the owner uninstalls it there, then runs `rm -rf ~/.marrow/cursor-plugin` to remove the plugin's package copy. Uninstalling removes the hooks and the MCP server with it.

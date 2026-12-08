@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "marrow": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "--package=@getmarrow/mcp@3.9.119",
+        "marrow-mcp"
+      ]
+    }
+  }
+}

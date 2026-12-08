@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 
 const repo = path.resolve(process.argv[2] || path.join(__dirname, '..'));
-const UPDATE_COMMAND = 'npx @getmarrow/install@latest update';
+const UPDATE_COMMAND = 'npx -y @getmarrow/install@latest update';
 const SLASH_WORDS = ['/reload-plugins', '/marrow:update'];
 const PLUGIN_VERSION = '0.2.13';
 const CURSOR_VERSION = '0.1.13';
@@ -158,7 +158,13 @@ check('VER no tag, range or latest in the hooks, MCP config, package.json or scr
     }
     for (const name of fs.readdirSync(path.join(repo, plugin, 'scripts'))) files.push(`${plugin}/scripts/${name}`);
   }
-  for (const rel of files) assert(!/@latest|\^[0-9]|~[0-9]/.test(read(rel).toString('utf8')), rel);
+  for (const rel of files) {
+    let text = read(rel).toString('utf8');
+    if (rel === 'plugins/marrow/scripts/marrow-session-check.cjs') {
+      text = text.replace('npx -y @getmarrow/install@latest uninstall', '');
+    }
+    assert(!/@latest|\^[0-9]|~[0-9]/.test(text), rel);
+  }
 });
 
 for (const rel of SHARED_FILES) {

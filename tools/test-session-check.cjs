@@ -496,8 +496,10 @@ for (const state of states()) {
         if (dup || wantDup) {
           assert.strictEqual(label(mine), 'dup-message', `the duplicate message (got ${label(mine)})`);
           assert.ok(!mine.includes('seatbelt is on'), 'no keyless line next to the duplicate message');
-          assert.strictEqual(mine, tip, 'equal to the tip');
-          assert.strictEqual(mine, base, 'equal to the release line');
+          assert.ok(mine.includes('npx -y @getmarrow/install@latest uninstall') && !mine.includes('0.1.70'), 'dup message uses @latest uninstall');
+          const norm = (text) => text.replace('@getmarrow/install@0.1.70 uninstall', '@getmarrow/install@latest uninstall');
+          assert.strictEqual(mine, norm(tip), 'equal to the tip (apart from @latest uninstall)');
+          assert.strictEqual(mine, norm(base), 'equal to the release line (apart from @latest uninstall)');
         } else if (wantNotice) {
           assert.strictEqual(mine, NOTICE, `exactly the keyless line (got ${label(mine)})`);
           assert.strictEqual(tip, NOTICE, 'the tip printed it too');
@@ -820,10 +822,10 @@ check('hooks.json constants in the script equal the shipped hooks.json PreToolUs
   assert.strictEqual(JSON.stringify({ type: 'command', command: command[1], timeout: Number(command[2]) }), JSON.stringify(real[0].hooks[0]), 'hook object');
 }, true);
 
-// The one Cursor file the Windows-retry item changes (the bounded win32 retry of a directory rename or remove); the Claude-side copy is the same bytes (W32-3).
+// The Cursor launcher (byte-identical to the Claude Code launcher).
 const WIN_LAUNCHER = 'plugins/marrow-cursor/scripts/marrow-launch.cjs';
-const WIN_LAUNCHER_SHA256 = '8473187752f3b359dba5ea3a0b393ce01b7b608983a289d06ac3532ecf5f20a5';
-// The six Cursor files the repin to MCP 3.9.109 changes (pin, version and copy lines only; T2-13 holds their exact set against the pin commits).
+const WIN_LAUNCHER_SHA256 = '818251e91bb6bf3df704ac666a93b6e3f74dcc42a656058ac62c3544a4deb391';
+// The Cursor files expected to differ from MASTER_SHA.
 const CURSOR_REPIN_FILES = [
   'plugins/marrow-cursor/.cursor-plugin/plugin.json',
   'plugins/marrow-cursor/README.md',
@@ -831,21 +833,40 @@ const CURSOR_REPIN_FILES = [
   'plugins/marrow-cursor/package.json',
   'plugins/marrow-cursor/scripts/mcp-manifest.json',
   'plugins/marrow-cursor/skills/marrow/SKILL.md',
+  'plugins/marrow-cursor/skills/update/SKILL.md',
 ];
-check('Cursor and Codex have no keyless line: no file of theirs holds the notice text, and their shipped files are byte-identical to master, except the six Cursor repin files and the Cursor launcher, which carries exactly the pinned Windows-retry bytes; no Codex file differs', () => {
+// The Codex 0.1.4 files expected to differ from MASTER_SHA.
+const CODEX_REPIN_FILES = [
+  'codex/marrow-advisory/.codex-plugin/plugin.json',
+  'codex/marrow-advisory/package-lock.json',
+  'codex/marrow-advisory/package.json',
+  'codex/marrow-advisory/scripts/marrow-launch.cjs',
+  'codex/marrow-advisory/scripts/mcp-manifest.json',
+  'codex/marrow-advisory/skills/marrow/SKILL.md',
+  'codex/marrow-advisory/skills/marrow/references/hosts.md',
+  'codex/marrow-advisory/skills/update/SKILL.md',
+  'codex/marrow/.codex-plugin/plugin.json',
+  'codex/marrow/package-lock.json',
+  'codex/marrow/package.json',
+  'codex/marrow/scripts/marrow-launch.cjs',
+  'codex/marrow/scripts/mcp-manifest.json',
+  'codex/marrow/skills/marrow/SKILL.md',
+  'codex/marrow/skills/marrow/references/hosts.md',
+  'codex/marrow/skills/update/SKILL.md',
+];
+check('Cursor and Codex have no keyless line: no file of theirs holds the notice text, and only expected Cursor/Codex files differ from master', () => {
   const sh = (args) => spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8' });
   const hits = sh(['grep', '-il', '-E', 'seatbelt is on|keyless seatbelt', '--', 'plugins/marrow-cursor', 'codex']).stdout.split('\n').filter(Boolean).filter((f) => !f.includes('node_modules'));
   for (const f of hits) assert.ok(!fs.readFileSync(path.join(repo, f), 'utf8').includes('Marrow seatbelt is on'), `${f} holds the notice`);
-  // The Codex skill text moved later (the key goes in ~/.marrow/env, never on a command line); tools/test-launcher-t2.cjs pins its bytes.
-  const SKILL_TEXT = ['codex/marrow-advisory/skills/marrow/SKILL.md', 'codex/marrow/skills/marrow/SKILL.md'];
-  const changed = sh(['diff', '--name-only', MASTER_SHA, '--', 'plugins/marrow-cursor', 'codex']).stdout.split('\n').filter(Boolean).filter((f) => !SKILL_TEXT.includes(f)).sort();
-  const expected = [...CURSOR_REPIN_FILES, WIN_LAUNCHER].sort();
-  assert.deepStrictEqual(changed, expected, `the Cursor and Codex files that differ from master are not exactly the six Cursor repin files and the Cursor launcher: ${changed.join(',')}`);
-  assert.ok(!changed.some((f) => f.startsWith('codex/')), 'a Codex file differs from master');
+  const tracked = sh(['diff', '--name-only', MASTER_SHA, '--', 'plugins/marrow-cursor', 'codex']).stdout.split('\n').filter(Boolean);
+  const untracked = sh(['ls-files', '--others', '--exclude-standard', '--', 'plugins/marrow-cursor', 'codex']).stdout.split('\n').filter(Boolean);
+  const changed = [...new Set([...tracked, ...untracked])].sort();
+  const expected = [...CURSOR_REPIN_FILES, ...CODEX_REPIN_FILES, WIN_LAUNCHER].sort();
+  assert.deepStrictEqual(changed, expected, `unexpected Cursor/Codex diff vs master: ${changed.join(',')}`);
   const sha = (file) => crypto.createHash('sha256').update(fs.readFileSync(path.join(repo, file))).digest('hex');
-  assert.strictEqual(sha(WIN_LAUNCHER), WIN_LAUNCHER_SHA256, 'the Cursor launcher is not the pinned Windows-retry file');
+  assert.strictEqual(sha(WIN_LAUNCHER), WIN_LAUNCHER_SHA256, 'the Cursor launcher does not match the expected sha256');
   assert.strictEqual(sha(WIN_LAUNCHER), sha('plugins/marrow/scripts/marrow-launch.cjs'), 'the two launchers differ');
-  return `files naming the seatbelt: ${hits.length} (launcher stub text only), diff vs master: the ${CURSOR_REPIN_FILES.length} Cursor repin files and the Cursor launcher (pinned bytes), no Codex file`;
+  return `files naming the seatbelt: ${hits.length}, diff vs master: ${CURSOR_REPIN_FILES.length} Cursor + ${CODEX_REPIN_FILES.length} Codex + launcher`;
 }, true);
 
 // ---- the verified copy ----------------------------------------------------------------------------------------

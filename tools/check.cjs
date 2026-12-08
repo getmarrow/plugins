@@ -298,7 +298,7 @@ check('no unpinned or latest package spec, no npx in hook or MCP config', () => 
     assert.ok(!/@latest\b/.test(text), `${text} names @latest`);
     assert.ok(!/\bnpx\b/.test(text), `${text} runs npx`);
   }
-  assert.ok(!/@latest\b/.test(launcher) && !/@latest\b/.test(sessionCheck), 'a script names @latest');
+  assert.ok(!/@latest\b/.test(launcher) && !/@latest\b/.test(sessionCheck.replace('npx -y @getmarrow/install@latest uninstall', '')), 'a script names @latest');
   // The launcher never resolves a package by name at run time; the session check only prints text.
   const code = launcher.replace(/^\s*\/\/.*$/gm, '');
   assert.ok(!/\bnpx\b|--package=|['"](?:exec|install|i)['"]/.test(code), 'launcher resolves a package at run time');

@@ -1,0 +1,63 @@
+name: plugin-checks
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Update skill and shared plugin invariants
+        run: node tools/test-update-path.cjs
+
+      - name: No API key on a command line in any Markdown file
+        run: node tools/test-no-inline-key.cjs
+
+      - name: Codex and Antigravity plugin consistency checks
+        run: node tools/codex-check.cjs
+
+  runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out this repository (full history for differential tests)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Seed offline npm cache for pinned and baseline packages
+        run: |
+          CACHE_DIR="${RUNNER_TEMP}/marrow-npm-cache"
+          STAGE_DIR="${RUNNER_TEMP}/marrow-seed"
+          mkdir -p "${CACHE_DIR}" "${STAGE_DIR}/current" "${STAGE_DIR}/baseline"
+          cp plugins/marrow/package.json plugins/marrow/package-lock.json "${STAGE_DIR}/current/"
+          npm --cache "${CACHE_DIR}" ci --ignore-scripts --no-audit --no-fund --prefix "${STAGE_DIR}/current"
+          git show 5c657b1c959846161a21b2c2dff43e86ba52b786:plugins/marrow/package.json > "${STAGE_DIR}/baseline/package.json"
+          git show 5c657b1c959846161a21b2c2dff43e86ba52b786:plugins/marrow/package-lock.json > "${STAGE_DIR}/baseline/package-lock.json"
+          npm --cache "${CACHE_DIR}" ci --ignore-scripts --no-audit --no-fund --prefix "${STAGE_DIR}/baseline"
+
+      - name: SessionStart notice and owner-switch tests
+        env:
+          npm_config_cache: ${{ runner.temp }}/marrow-npm-cache
+        run: node tools/test-session-check.cjs
+
+      - name: Launcher tests (Claude Code)
+        env:
+          npm_config_cache: ${{ runner.temp }}/marrow-npm-cache
+        run: node tools/test-launcher.cjs claude
+
+      - name: Launcher tests (Cursor)
+        env:
+          npm_config_cache: ${{ runner.temp }}/marrow-npm-cache
+        run: node tools/test-launcher.cjs cursor

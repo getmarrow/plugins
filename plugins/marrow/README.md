@@ -20,7 +20,7 @@ To connect an account, create a key at https://getmarrow.ai/signup and put `MARR
 
 ## Updates
 
-The plugin pins one exact version of Marrow and stays on it until you update. To update by hand, run `/marrow:update` in Claude Code. It runs `npx @getmarrow/install@latest update`, which updates this plugin install in place (it runs `claude plugin marketplace update getmarrow` and `claude plugin update marrow@getmarrow -s <the installed scope> -y`) and adds no second copy of the hooks. Then run `/reload-plugins`.
+The plugin pins one exact version of Marrow and stays on it until you update. To update by hand, run `/marrow:update` in Claude Code. It runs `npx -y @getmarrow/install@latest update`, which updates this plugin install in place (it runs `claude plugin marketplace update getmarrow` and `claude plugin update marrow@getmarrow -s <the installed scope> -y`) and adds no second copy of the hooks. Then run `/reload-plugins`.
 
 To update automatically, turn on auto-update for this marketplace: in Claude Code open `/plugin`, go to Marketplaces, choose getmarrow and select Enable auto-update. Claude Code does not auto-update third-party marketplaces until you turn this on.
 
@@ -45,4 +45,4 @@ This removes the hooks, the MCP server and the plugin's data folder. Marrow's lo
 
 ## More
 
-Docs: https://getmarrow.ai/marrow-for-claude-code. Source: https://github.com/getmarrow/plugins. Licence: MIT.
+Docs: https://getmarrow.ai/marrow-for-claude-code. Source: https://github.com/getmarrow/plugins. License: MIT.

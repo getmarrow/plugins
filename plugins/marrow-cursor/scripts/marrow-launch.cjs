@@ -266,6 +266,17 @@ function renameDir(from, to) {
   }
 }
 
+function npmEnv() {
+  const clean = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (key === 'MARROW_API_KEY' || key === 'MARROW_KEY' || key.startsWith('MARROW_KEY_')) continue;
+    clean[key] = value;
+  }
+  clean.npm_config_ignore_scripts = 'true';
+  clean.npm_config_update_notifier = 'false';
+  return clean;
+}
+
 // Returns '' once the verified copy is in place, otherwise the key of CAUSES that names what went wrong.
 function installCopy(data, id, manifest) {
   const npm = npmCommand();
@@ -280,7 +291,7 @@ function installCopy(data, id, manifest) {
     const result = spawnSync(npm.file, [...npm.prefix, 'ci', '--ignore-scripts', '--no-bin-links', '--omit=dev',
       '--no-audit', '--no-fund', '--loglevel=error'], {
       cwd: stage,
-      env: { ...process.env, npm_config_ignore_scripts: 'true', npm_config_update_notifier: 'false' },
+      env: npmEnv(),
       stdio: 'ignore',
       timeout: NPM_TIMEOUT_MS,
       windowsHide: true,
@@ -493,7 +504,7 @@ const MAX_LINE_BYTES = 1024 * 1024;
 // `marrow-mcp setup`, which a plugin must not tell anyone to run.
 const REFUSAL_HEAD = 'Error: MARROW_API_KEY required. Marrow plugin: ';
 const REFUSAL_STEPS = 'To connect an account, create an agent key at https://getmarrow.ai, put MARROW_API_KEY in ~/.marrow/env, run chmod 600 ~/.marrow/env, '
-  + 'then restart Claude Code or Cursor. The plugin hooks still apply without a key. Do not run marrow-mcp setup or activate for the plugin.\n';
+  + `then restart ${HOST_NAME}. The plugin hooks still apply without a key. Do not run marrow-mcp setup or activate for the plugin.\n`;
 const NO_KEY_REFUSAL = `${REFUSAL_HEAD}no Marrow key on this machine, so the Marrow MCP server did not start. ${REFUSAL_STEPS}`;
 // The refusal for a fleet key with no MARROW_API_KEY: the same next step, and it says what is wrong instead of "no Marrow key on this machine".
 const FLEET_KEY_REFUSAL = `${REFUSAL_HEAD}a fleet key (MARROW_KEY_<NAME>) is set but MARROW_API_KEY is not, and the Marrow MCP server needs MARROW_API_KEY, so it did not start. ${REFUSAL_STEPS}`;

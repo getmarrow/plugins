@@ -1,16 +1,17 @@
-# Marrow plugins for Claude Code, Codex and Cursor
+# Marrow plugins for Claude Code, Codex, Cursor and Antigravity CLI
 
-The `getmarrow` marketplace for Claude Code, Cursor and Codex. Each host's `marrow` plugin adds Marrow's approval hooks, the Marrow MCP server and a short skill to that host. Codex also has `marrow-advisory`, with no hooks. For Cursor, see "Install in Cursor" below.
+The `getmarrow` marketplace for Claude Code, Cursor, Codex and Antigravity CLI (`agy`). Each host's `marrow` plugin adds Marrow's approval hooks, the Marrow MCP server and a short skill to that host. Codex also has `marrow-advisory`, with no hooks. For Cursor, see "Install in Cursor" below.
 
-| Host | Plugin folder | Marketplace file |
+| Host | Plugin folder | Marketplace / discovery file |
 | --- | --- | --- |
 | Claude Code | `plugins/marrow` | `.claude-plugin/marketplace.json` |
 | Cursor | `plugins/marrow-cursor` | `.cursor-plugin/marketplace.json` |
 | Codex | `codex/marrow` (hooks), `codex/marrow-advisory` (no hooks; install one of the two, not both) | `.agents/plugins/marketplace.json` |
+| Antigravity CLI (`agy`) | `.agents/plugins/marrow` | `.agents/plugins/marrow/plugin.json` |
 
 Each plugin governs its own host only. The Claude Code plugin does not govern Cursor, even where Cursor imports Claude Code plugins: Cursor users install the Cursor plugin (see "Install in Cursor" below).
 
-The Claude Code and Cursor plugins run `@getmarrow/mcp` 3.9.119, which includes the free keyless seatbelt: with no account and no key, their hooks stop seven kinds of action (see "Without a key: the keyless seatbelt" below). With an account, Marrow holds risky actions for approval and keeps the audit trail. The Codex plugins pin `@getmarrow/mcp` 3.9.107 (see "Pinned versions and updates" below).
+The Claude Code, Cursor and Codex (`0.1.4`) plugins all pin `@getmarrow/mcp` 3.9.119 and `@getmarrow/sdk` 3.8.1, which includes the free keyless seatbelt: with no account and no key, their hooks stop seven kinds of action (see "Without a key: the keyless seatbelt" below). With an account, Marrow holds risky actions for approval and keeps the audit trail.
 
 **Windows:** Native Windows is not supported yet. Use WSL.
 
@@ -35,10 +36,8 @@ Check that `claude plugin marketplace list` shows `getmarrow` coming from `getma
 
 ## Install in Cursor
 
-Install from the plugin source or a local folder. <!-- LIVE-PROOF: replace this sentence with "Works on macOS and Linux." once live rows L1-L8 have passed --> <!-- WINDOWS-STATUS: set with the MCP 3.9.106 pin commit -->
+Install from the plugin source or a local folder.
 It needs Node.js 18 or later with npm on `PATH`. No account or key is needed to install.
-
-<!-- CURSOR-MARKETPLACE: listing pending Cursor review; Cliff adds the marketplace sentence once listed -->
 
 1. In Cursor, add `https://github.com/getmarrow/plugins` as a plugin source, then install `marrow` and restart Cursor. Cursor reads this repository's `main` branch, a read-only branch that mirrors `master`.
 2. Fallback, or to try a candidate: clone `getmarrow/plugins`, copy `plugins/marrow-cursor` to `~/.cursor/plugins/local/marrow`, and restart Cursor. Local plugins update only when you copy a newer folder over, and Cursor Enterprise may turn local plugins off.
@@ -57,7 +56,7 @@ The `config` value is base64 of `{"command":"npx","args":["-y","--package=@getma
 
 | Component | Claude Code (`plugins/marrow`) | Cursor (`plugins/marrow-cursor`) |
 | --- | --- | --- |
-| Hooks | `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, and the async `PermissionRequest` and `PostToolBatch` hooks: the events `npx @getmarrow/install` writes into `.claude/settings.json`. Their tool matcher sends Marrow every tool call, built-in, MCP or future (`Monitor`, `PowerShell`, `WebFetch` and `Agent` included), and skips only this plugin's own 17 Marrow tools and the read-only `LS` and `ListMcpResourcesTool`, each by exact name. A warn-only `SessionStart` check says when Marrow is also set up outside the plugin or another plugin named `marrow` is enabled, and, while no key is set, that the keyless seatbelt is on. | The ten hooks `npx @getmarrow/install` 0.1.70 writes into `.cursor/hooks.json`: `preToolUse`, `beforeShellExecution` and `beforeMCPExecution` (15 s, `failClosed`), `postToolUse`, `postToolUseFailure`, `afterShellExecution`, `afterMCPExecution`, `stop`, `sessionStart` and `beforeSubmitPrompt`, with the installer's matchers byte for byte. |
+| Hooks | `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, and the async `PermissionRequest` and `PostToolBatch` hooks: the events `npx @getmarrow/install` writes into `.claude/settings.json`. Their tool matcher sends Marrow every tool call, built-in, MCP or future (`Monitor`, `PowerShell`, `WebFetch` and `Agent` included), and skips only this plugin's own 17 Marrow tools and the read-only `LS` and `ListMcpResourcesTool`, each by exact name. A warn-only `SessionStart` check says when Marrow is also set up outside the plugin or another plugin named `marrow` is enabled, and, while no key is set, that the keyless seatbelt is on. | The ten hooks `npx @getmarrow/install` writes into `.cursor/hooks.json`: `preToolUse`, `beforeShellExecution` and `beforeMCPExecution` (15 s, `failClosed`), `postToolUse`, `postToolUseFailure`, `afterShellExecution`, `afterMCPExecution`, `stop`, `sessionStart` and `beforeSubmitPrompt`, with the installer's matchers byte for byte. |
 | MCP server | `.mcp.json`: server `marrow`. Its tools are on demand. | `mcp.json`: server `marrow`. Its tools are on demand. |
 | Skill | `skills/marrow`: when to call Marrow, holds and approvals, the key step, update commands. | `skills/marrow`: the same rules for Cursor. |
 
@@ -67,7 +66,7 @@ Hooks are cooperative, client-reported control. They act only while the plugin i
 
 **Hook commands.** Every hook command is one string that names the plugin root variable and the entrypoint inline (`node "${CLAUDE_PLUGIN_ROOT}/scripts/marrow-launch.cjs" claude-pre-action-hook`, `node "${CURSOR_PLUGIN_ROOT}/scripts/marrow-launch.cjs" cursor-pre-action-hook`, `${PLUGIN_ROOT}` on Codex). None is relative to your project and none relies on separate `args`, which a host that imports the plugin may drop. The launcher starts the MCP server only for the explicit `mcp` argument in the plugin's MCP config; started with no argument it refuses (exit 2) and starts nothing. `tools/check.cjs` enforces both.
 
-**Cursor: how Marrow's own tools are told apart.** Cursor's `preToolUse` names an MCP tool `MCP:<tool>`, with no server, so a name cannot prove which server it came from. The plugin uses `@getmarrow/install` 0.1.70's matchers byte for byte: every label that holds `MCP:` reaches the hook, `MCP:marrow_<anything>` included, and no MCP label is skipped by name. The pinned hook then allows Marrow's own tools only for the server exactly `marrow` and an exact registered tool name; `Marrow`, `MARROW`, padded and re-cased names go the normal path. `beforeMCPExecution` carries the server name and has no matcher. The plugin sends every MCP call there, Marrow's own included, to the pinned hook, with no fast-allow guard, so it never allows more than the installer's guard does.
+**Cursor: how Marrow's own tools are told apart.** Cursor's `preToolUse` names an MCP tool `MCP:<tool>`, with no server, so a name cannot prove which server it came from. The plugin uses `@getmarrow/install`'s matchers byte for byte: every label that holds `MCP:` reaches the hook, `MCP:marrow_<anything>` included, and no MCP label is skipped by name. The pinned hook then allows Marrow's own tools only for the server exactly `marrow` and an exact registered tool name; `Marrow`, `MARROW`, padded and re-cased names go the normal path. `beforeMCPExecution` carries the server name and has no matcher. The plugin sends every MCP call there, Marrow's own included, to the pinned hook, with no fast-allow guard, so it never allows more than the installer's guard does.
 
 ## Without a key: the keyless seatbelt
 
@@ -81,7 +80,7 @@ When a pre-action hook has no usable Marrow key and the machine shows no sign of
 - **It is a seatbelt, not a vault:** it runs on the machine as your user and makes no network call. A determined agent can get around a local check, for example with a script it writes now and runs later, an interpreter, or a tool path with no hook.
 - **With an account:** Marrow holds risky actions for approval and keeps the audit trail. A machine linked to an account but with no working key keeps every hold it had, and the seatbelt stops apply too. With a working key the answers and requests are unchanged; the seatbelt only watches and records would-stops locally.
 
-The Codex plugins pin `@getmarrow/mcp` 3.9.102 and do not include the keyless seatbelt; without a key their hooks hold protected actions with "Marrow has no API key" (see "Codex" below), and the seatbelt comes to them with the next update. The Marrow MCP server's tools need a key: in the Claude Code and Cursor plugins the server starts with no tools until one exists, and the Codex plugins' server does not start without one.
+The Codex plugins (`0.1.4`) pin `@getmarrow/mcp` 3.9.119 and `@getmarrow/sdk` 3.8.1, so their hooks also include the free keyless seatbelt. The Marrow MCP server's tools need a key: until one exists, the Claude Code and Cursor plugins start the server with 0 tools, and the Codex plugins' server requires a key to serve tools.
 
 To connect an account, create an agent key at https://getmarrow.ai, then keep it in a file in your own terminal:
 
@@ -93,15 +92,15 @@ chmod 600 ~/.marrow/env
 
 Or set `MARROW_API_KEY` in the environment that starts the host. Then run `/reload-plugins` in Claude Code, or restart Cursor. Never paste a key into chat.
 
-The plugins carry the hooks, so the hold message's "run the installer activate command" step is not needed for Claude Code or Cursor in a project that uses the plugin. To update, run `/marrow:update` (it runs `npx @getmarrow/install@latest update`, which updates the plugin in place and keeps exactly one copy); never run the MCP setup or activate next to the plugin, that adds a second hook copy. To check the key and connection, run `npx -y @getmarrow/install@latest doctor`. It only reads. Installer 0.1.71 and later count the Claude Code plugin's hooks; 0.1.70 and earlier report Claude Code hooks as missing, because the plugin holds them. The Cursor plugin is not counted, so doctor can report Cursor hooks as missing while the plugin holds them.
+The plugins carry the hooks, so the hold message's "run the installer activate command" step is not needed for Claude Code or Cursor in a project that uses the plugin. To update, run `/marrow:update` (it runs `npx -y @getmarrow/install@latest update`, which updates the plugin in place and keeps exactly one copy); never run the MCP setup or activate next to the plugin, that adds a second hook copy. To check the key and connection, run `npx -y @getmarrow/install@latest doctor`. It only reads. Current installer releases count the Claude Code plugin's hooks; the Cursor plugin is not counted by `doctor` yet, so `doctor` can report Cursor hooks as missing while the plugin holds them.
 
 ## Pinned versions and updates
 
-- `package.json` and `package-lock.json` (the same files in both the Claude Code and the Cursor plugin) pin `@getmarrow/mcp` 3.9.119 and `@getmarrow/sdk` 3.8.1 with sha512 integrity, equal to the `src/pins.js` of the `@getmarrow/install` release that pins 3.9.119. The Codex plugins pin `@getmarrow/mcp` 3.9.107 and `@getmarrow/sdk` 3.8.1, equal to `@getmarrow/install` 0.1.75's `src/pins.js`.
+- `package.json` and `package-lock.json` (the same files in both the Claude Code and the Cursor plugin) pin `@getmarrow/mcp` 3.9.119 and `@getmarrow/sdk` 3.8.1 with sha512 integrity, equal to the `src/pins.js` of the `@getmarrow/install` release that pins 3.9.119. The Codex plugins (`0.1.4`) also pin `@getmarrow/mcp` 3.9.119 and `@getmarrow/sdk` 3.8.1.
 - Hooks start the package with `node`, not `npx`. Each start checks every file against `scripts/mcp-manifest.json`. Claude Code installs the lockfile into the plugin's cached copy with install scripts disabled. If that copy is missing or changed, or on Cursor, which installs no plugin dependencies, the launcher installs the same lockfile once (`npm ci --ignore-scripts`, outside your project) and checks that copy the same way. Only the plugin's Marrow server (`mcp`), the context hook (your first prompt) and `prepare` install; no tool hook does. Claude Code keeps it in the plugin's data folder (`~/.claude/plugins/data/`, removed on uninstall), Cursor in `~/.marrow/cursor-plugin` (mode 700), Codex in `~/.codex/plugins/data/marrow-getmarrow/`. Nothing is fetched by version at run time and nothing runs from your project's `node_modules`.
 - If no verified copy can be loaded (for example, offline on first use), the pre-action hook holds tool calls with a "Marrow plugin:" message until one can, and the other hooks report a non-blocking error. The pre-action hook never installs and never waits for another start's install: with no verified copy it answers at once (under a second), so the host's hook timeout (20 s on the Claude Code `PreToolUse` entry, above the 14 s the pinned hook allows itself) is never the thing that decides. On a fresh install the first tool call can be held for the second or so that the Marrow server's first start (or the first prompt) needs to install the copy; measured here, a cold start took about 1.3 s to a verified copy.
 - Each plugin sets `version`, so the host keeps you on the installed copy until a new version is published and you update. Third-party Claude Code marketplaces do not auto-update unless you turn that on.
-- **Claude Code 0.2.13 and Cursor 0.1.13** pin `@getmarrow/mcp` 3.9.119. The Claude Code plugin adds the `/marrow:update` skill, which runs `npx @getmarrow/install@latest update` to update this plugin install in place, with no second copy of the hooks.
+- **Claude Code 0.2.13 and Cursor 0.1.13** pin `@getmarrow/mcp` 3.9.119. The `/marrow:update` skill runs `npx -y @getmarrow/install@latest update` to update the plugin install in place, with no second copy of the hooks.
 - **Claude Code 0.2.7 and Cursor 0.1.7** pin `@getmarrow/mcp` 3.9.109 and ship two small changes. The launchers (both plugins) retry a directory rename that is briefly refused (`EPERM`, `EBUSY` or `EACCES`) up to six times, about 2 seconds at most, and let Node retry a directory removal a few times; any other rename error, and any copy that does not match `scripts/mcp-manifest.json`, still stops the start (nothing unpinned ever runs), and on macOS and Linux nothing changed. The Claude Code session check prints its keyless line only while the pinned hook would really protect (see "Without a key: the keyless seatbelt").
 - To update the Claude Code plugin after Marrow reports a client update:
 
@@ -110,7 +109,7 @@ claude plugin marketplace update getmarrow
 claude plugin update marrow@getmarrow -s <the installed scope> -y
 ```
 
-Cursor cannot install Marrow yet, so there is nothing to update there.
+To update the Cursor plugin, update Marrow in Cursor's Settings → Plugins (or for a local copy, copy the updated `plugins/marrow-cursor` folder over `~/.cursor/plugins/local/marrow`) and restart Cursor.
 
 ## Uninstall
 
@@ -119,7 +118,7 @@ claude plugin uninstall marrow@getmarrow
 claude plugin marketplace remove getmarrow
 ```
 
-Cursor cannot install Marrow yet; if you have a package copy from an earlier try, remove it with `rm -rf ~/.marrow/cursor-plugin`. In Codex, see "Update and remove" below.
+In Cursor, uninstall Marrow in Settings → Plugins, then remove its cached package copy with `rm -rf ~/.marrow/cursor-plugin`. In Codex, see "Update and remove" below.
 
 The hooks and the MCP server live inside the plugin, so they go with it. What is left, exactly:
 
@@ -132,8 +131,8 @@ The same repository is a Codex marketplace (`.agents/plugins/marketplace.json`) 
 
 | Plugin | What it adds |
 | --- | --- |
-| `marrow` | Marrow's Codex hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `SessionEnd`), the Marrow MCP server and the skill. The hooks run the pinned `@getmarrow/mcp` 3.9.107 Codex entrypoints, the ones `npx @getmarrow/install` writes into `.codex/hooks.json`. Their tool matcher is `*`: every tool call reaches the hook, this plugin's own Marrow tools included, and the plugin exempts no tool by name. The pinned 3.9.102 hook then skips a call without a check when its label is exactly `mcp__marrow__<name>` for one of the 58 tool names the `marrow` server registers. It reads the label only and cannot tell which server produced it. |
-| `marrow-advisory` | Warn-only: the Marrow MCP server and the skill, with no hooks. Nothing is held; Marrow sees an action only when the agent calls a `marrow_*` tool. |
+| `marrow` | Marrow's Codex hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `SessionEnd`), the Marrow MCP server and the skill. Codex `0.1.4` pins `@getmarrow/mcp` 3.9.119 and `@getmarrow/sdk` 3.8.1, running the same Codex entrypoints `npx @getmarrow/install` writes into `.codex/hooks.json`. Their tool matcher is `*`: every tool call reaches the hook, this plugin's own Marrow tools included, and the plugin exempts no tool by name. The pinned 3.9.119 hook skips Marrow's own tools only when the host's configuration proves the `marrow` server is the official Marrow MCP server. |
+| `marrow-advisory` | Warn-only: the Marrow MCP server (Codex `0.1.4`, pinned `@getmarrow/mcp` 3.9.119 and `@getmarrow/sdk` 3.8.1) and the skill, with no hooks. Nothing is held; Marrow sees an action only when the agent calls a `marrow_*` tool. |
 
 Install one of them, not both: both name their MCP server `marrow`. Codex accepts both without a warning, and one server `marrow` then wins.
 
@@ -144,7 +143,7 @@ codex plugin add marrow@getmarrow
 
 No account or key is needed to install. Start a new Codex session, then open `/hooks` and review and trust the Marrow hooks: Codex does not run plugin hooks until you trust them, and asks again whenever they change. On the first session start the plugin installs its pinned copy of `@getmarrow/mcp` (from `package-lock.json`, install scripts off) into `~/.codex/plugins/data/marrow-getmarrow/` and checks it against `scripts/mcp-manifest.json`; until a verified copy loads, `PreToolUse` holds tool calls with a "Marrow plugin:" message. Node.js 18 or later must be on `PATH`.
 
-Key: without one, routine tool calls run and protected actions are held with "Marrow has no API key". These plugins pin `@getmarrow/mcp` 3.9.102, which has no keyless seatbelt; it comes to them with the next update. Codex passes a plugin MCP server only `MARROW_API_KEY` from your environment (by name; no key is stored in any config), so the simplest setup is the key file:
+Key: Codex `0.1.4` pins `@getmarrow/mcp` 3.9.119 and `@getmarrow/sdk` 3.8.1, which includes the free keyless seatbelt for the `marrow` plugin's hooks. Codex passes a plugin MCP server only `MARROW_API_KEY` from your environment (by name; no key is stored in any config), so the simplest setup is the key file:
 
     mkdir -p ~/.marrow && chmod 700 ~/.marrow
     # put MARROW_API_KEY=<your_key> in ~/.marrow/env
@@ -164,13 +163,17 @@ rm -rf ~/.codex/plugins/data/marrow-getmarrow
 
 - **0.1.70 and earlier.** Their tool-hook matcher uses a lookahead that Codex rejects (`invalid matcher`), so their `PreToolUse` and `PostToolUse` hooks never load and no Codex tool call is checked. Only their context and session hooks run. For protection in Codex, use this plugin.
 - **0.1.71 and later.** The installer writes the matcher `*`, so its Codex hooks send every tool call to Marrow's check, Marrow's own tools included. The check itself is `@getmarrow/mcp`: from 3.9.103 it skips Marrow's own tools only when the host's own configuration proves that the `marrow` server is the official Marrow MCP server (the `npx -y @getmarrow/mcp` entry with no project or environment npm setting that could change where npx fetches it, the installed `marrow-mcp`, the installer's verified runtime, or this plugin, verified file by file and installed alone, with no other server that could give the same label). A look-alike server or plugin, or one Marrow cannot prove, is checked like any other tool. Installers 0.1.71 and 0.1.72 pin 3.9.103; 0.1.73 pins 3.9.105.
-- **This plugin's own hooks** run the `@getmarrow/mcp` 3.9.102 it pins. They get every tool call (`*`), and 3.9.102 skips by label alone (see the table above). They do not include the keyless seatbelt; it comes to them with the next update. A plugin release cannot pin an MCP that already carries that release's pins, so a Codex plugin pins an MCP older than the one that carries its pins ([docs/PLUGIN-RELEASE.md](docs/PLUGIN-RELEASE.md)).
+- **This plugin's own hooks** (`0.1.4`) pin `@getmarrow/mcp` 3.9.119 and `@getmarrow/sdk` 3.8.1. They get every tool call (`*`), include the free keyless seatbelt, and verify the official `marrow` server before skipping its own tools. A plugin release cannot pin an MCP that already carries that release's pins, so a Codex plugin pins an MCP older than the one that carries its pins ([docs/PLUGIN-RELEASE.md](docs/PLUGIN-RELEASE.md)).
 
 Use the plugin or the installer for Codex, not both. If the installer's `.codex/hooks.json` is also there, its context and session hooks run twice next to the plugin's, and from installer 0.1.71 its tool hooks run next to the plugin's as well, so every tool call is checked by two separate hooks; keep one copy. Hooks are cooperative, client-reported control.
 
-The bundled skill (`skills/marrow/SKILL.md` and `references/hosts.md` in both packages) is the `getmarrow/skills` copy byte for byte. Copy it from the skills repo when that changes; `--skills <checkout>` below fails if either package differs.
+The bundled skill (`skills/marrow/SKILL.md` and `references/hosts.md` in both packages) is kept byte-identical across `codex/marrow` and `codex/marrow-advisory`.
 
-Maintainers: `node tools/codex-check.cjs <marrow-install>/src/pins.js <marrow-mcp>/src/cli.ts <marrow-install>/src/installer.js --skills <getmarrow/skills checkout> --rust <wasm>` checks both packages and the matcher's name table. Build the Rust checker once with `cargo build --release --target wasm32-wasip1` in `tools/codex-rust-matcher` (it compiles the matcher with the `regex` crate, the engine Codex uses). Change pins with `node tools/codex-pin-manifest.cjs <dir>` (same steps as above, for `codex/marrow`, then copy `package.json` and the lockfile into `codex/marrow-advisory`), and keep `OWN_TOOLS` in `tools/codex-matcher.cjs` equal to the default tool set. The tool matcher is the wildcard `*`, so no matcher is generated and no tool name belongs in `hooks/hooks.json`; `tools/codex-check.cjs` fails if one does.
+Maintainers: `node tools/codex-check.cjs <marrow-install>/src/pins.js <marrow-mcp>/src/tool-catalog.ts <marrow-install>/src/installer.js --skills <getmarrow/skills checkout> --rust <wasm>` checks both packages and the matcher's name table. Build the Rust checker once with `cargo build --release --target wasm32-wasip1` in `tools/codex-rust-matcher` (it compiles the matcher with the `regex` crate, the engine Codex uses). Change pins with `node tools/codex-pin-manifest.cjs <dir>` (same steps as above, for `codex/marrow`, then copy `package.json` and the lockfile into `codex/marrow-advisory`), and keep `OWN_TOOLS` in `tools/codex-matcher.cjs` equal to the default tool set. The tool matcher is the wildcard `*`, so no matcher is generated and no tool name belongs in `hooks/hooks.json`; `tools/codex-check.cjs` fails if one does.
+
+## Antigravity CLI (`agy`)
+
+The native Antigravity plugin lives in `.agents/plugins/marrow/` (`plugin.json`, `mcp_config.json`, `hooks.json`, `scripts/agy-hook.cjs` and `skills/marrow/SKILL.md`). Copy `.agents/plugins/marrow` into your workspace's `.agents/plugins/` or `~/.gemini/config/plugins/` to load Marrow's `PreToolUse`, `PostToolUse` and `Stop` hooks, the Marrow MCP server (zero inline secrets) and the Marrow skill in Antigravity CLI.
 
 ## Using Marrow with other agents
 
@@ -187,8 +190,8 @@ The Codex plugins are also pinned by `@getmarrow/mcp`: read [docs/PLUGIN-RELEASE
 5. Raise `version` in `plugins/marrow/.claude-plugin/plugin.json` and `plugins/marrow-cursor/.cursor-plugin/plugin.json`. A host keeps a cached copy while the version is unchanged, so a pin change without a version change never reaches users.
 6. If the new MCP release changes its default tool set, update `OWN_TOOLS` in `tools/check.cjs` and the matcher in `plugins/marrow/hooks/hooks.json`. If the installer changes its Cursor hooks, update `plugins/marrow-cursor/hooks/hooks.json` and `CURSOR_EXPECTED`.
 7. Run the checks:
-   - `node tools/check.cjs <marrow-install>/src/pins.js <marrow-mcp>/src/cli.ts <marrow-mcp>/dist/hook-contract.js [<candidate marrow-mcp>/dist/hook-contract.js ...] [--installer-cursor-hooks <hooks.json the installer writes for Cursor>]` (use `src/tool-catalog.ts` for 3.9.102 and later in place of `src/cli.ts`)
-   - `node tools/codex-check.cjs <marrow-install>/src/pins.js <marrow-mcp>/src/cli.ts <marrow-install>/src/installer.js --skills <getmarrow/skills checkout>`
+   - `node tools/check.cjs <marrow-install>/src/pins.js <marrow-mcp>/src/tool-catalog.ts <marrow-mcp>/dist/hook-contract.js [<candidate marrow-mcp>/dist/hook-contract.js ...] [--installer-cursor-hooks <hooks.json the installer writes for Cursor>]`
+   - `node tools/codex-check.cjs <marrow-install>/src/pins.js <marrow-mcp>/src/tool-catalog.ts <marrow-install>/src/installer.js --skills <getmarrow/skills checkout>`
    - `node tools/test-launcher.cjs claude` and `node tools/test-launcher.cjs cursor`
    - `claude plugin validate plugins/marrow --strict`
 8. Tag the release (`v<version>`).

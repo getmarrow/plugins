@@ -8,7 +8,7 @@ description: Update the Marrow plugin for Claude Code to the latest version in p
 Run this one command, and only this command:
 
 ```bash
-npx @getmarrow/install@latest update
+npx -y @getmarrow/install@latest update
 ```
 
 The installer finds how Marrow is installed and updates that install. For this plugin it updates the plugin itself and adds no second copy of the hooks. It refuses to go to an older version.
