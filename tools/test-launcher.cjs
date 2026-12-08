@@ -259,10 +259,29 @@ if (process.platform !== 'win32') {
 // 9 concurrent first starts share one install; a pre-action hook started meanwhile is held at once
 async function concurrent() {
   const p = freshPlugin({ withModules: false });
-  const start = (entry, input) => new Promise((resolve) => {
+  // Deterministic gate for the npm child spawned by `prepare`: signals once npm actually starts
+  // inside the install lock and holds until 9b checks the concurrent pre-action hook, so fast
+  // offline installs cannot finish before 9b runs. Production launcher code is untouched.
+  const holdReady = path.join(work, 'hold-npm.ready');
+  const holdRelease = path.join(work, 'hold-npm.release');
+  const holdPreload = path.join(work, 'hold-npm.cjs');
+  fs.writeFileSync(holdPreload, `'use strict';
+const fs = require('fs');
+if (/npm(?:-cli\\.js)?$/.test(process.argv[1] || '')) {
+  const ready = process.env.TEST_HOLD_READY;
+  const release = process.env.TEST_HOLD_RELEASE;
+  if (ready && release) {
+    try { fs.writeFileSync(ready, String(process.pid)); } catch {}
+    const wait = new Int32Array(new SharedArrayBuffer(4));
+    const deadline = Date.now() + 10000;
+    while (!fs.existsSync(release) && Date.now() < deadline) Atomics.wait(wait, 0, 0, 20);
+  }
+}
+`);
+  const start = (entry, input, extraEnv = {}) => new Promise((resolve) => {
     const started = Date.now();
     const child = spawn(process.execPath, [path.join(p.dir, 'scripts', 'marrow-launch.cjs'), entry], {
-      cwd: project, env: baseEnv({ [H.rootVar]: p.dir, ...p.env }),
+      cwd: project, env: baseEnv({ [H.rootVar]: p.dir, ...p.env, ...extraEnv }),
     });
     let out = '';
     child.stdout.on('data', (c) => { out += c; });
@@ -270,9 +289,14 @@ async function concurrent() {
     child.on('close', (code) => resolve({ out, code, ms: Date.now() - started }));
     child.stdin.end(input);
   });
-  const installs = [0, 1, 2, 3].map(() => start('prepare', ''));
-  await new Promise((resolve) => setTimeout(resolve, 400));
+  const holdEnv = { NODE_OPTIONS: `--require=${holdPreload}`, TEST_HOLD_READY: holdReady, TEST_HOLD_RELEASE: holdRelease };
+  const installs = [0, 1, 2, 3].map(() => start('prepare', '', holdEnv));
+  const waitDeadline = Date.now() + 10000;
+  while (!fs.existsSync(holdReady) && Date.now() < waitDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
   const meanwhile = await start(H.pre, PUSH);
+  fs.writeFileSync(holdRelease, 'go');
   const runs = await Promise.all(installs);
   const ok = runs.filter((r) => r.code === 0).length;
   result(ok === 4 && dataCopies(p).length === 1, '9 concurrent prepare starts: 4/4 finished, one copy, no leftovers', `${ok}/4, entries ${dataCopies(p).join(',')}`);

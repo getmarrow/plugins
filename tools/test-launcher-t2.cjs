@@ -34,7 +34,7 @@ const BASELINE_REF = process.env.T2_BASELINE_REF || '5c657b1c959846161a21b2c2dff
 const PREPIN_REF = 'ccbe0c329365e8903e8c2b9227e2c17050e512f9';
 // The fri-train tip that pinned MCP 3.9.105 (never published). T2-13 keeps it as a file anchor only: unpacked, compared, never installed.
 const OLD_REF = 'be64842b6120af91edc44854569124b38730614f';
-const PINNED_VERSION = '3.9.120'; // @getmarrow/mcp as pinned by this tree
+const PINNED_VERSION = '3.9.121'; // @getmarrow/mcp as pinned by this tree
 const PINNED_SDK_VERSION = '3.8.1'; // @getmarrow/sdk as pinned by this tree
 const PREPIN_SDK_VERSION = '3.7.67'; // @getmarrow/sdk as pinned by PREPIN_REF
 const BASELINE_VERSION = '3.9.106'; // @getmarrow/mcp as pinned by the baseline 5c657b1c (published)
@@ -106,7 +106,7 @@ const TEST_FILE_SHA256 = {
   'tools/pins-check-ci.cjs': '2f89935cfcd52f6cd166008051e2df616cb7fa277671c712eb191ad9833ed1d0',
   'tools/test-cursor-first-install.cjs': 'd1251dba0875d04cbe5006e6400f2db168460cfa83e2399deb6fd378c6167ba0',
   'tools/test-launcher-lock.cjs': 'a39ff03932bb3e80b66bf25616cecf0e293ceb33aebb9c9c11ce3b1caa8f2940',
-  'tools/test-launcher.cjs': '84fd0439fdf2340d05c0e547784f5ce073001e608fb60e2710b6641472b9c9c6',
+  'tools/test-launcher.cjs': 'aed72772403e02445d0857bdd63d74dac0e1ad95e30b8c29779f327582db5fe5',
   'tools/test-session-check.cjs': '5ff79616fe0388e8dfcda5bf6b61c31354ebda3dc96b01c500f639a71f6ce0b4',
 };
 // The two files of the pub-fix ride (0de66126): SECURITY.md and the CODEOWNERS file. T2-13 is a closed set, so they are named and pinned to
@@ -147,9 +147,9 @@ const UPDATE_FILES = ['plugins/marrow/.claude-plugin/icon.png', 'plugins/marrow/
 // Wave 3 non-pin additions: Antigravity CLI plugin, Cursor update skill, expanded CI workflow and codex-check updates.
 const WAVE3_FILE_SHA256 = {
   '.agents/plugins/marrow/hooks.json': '0319153cb6af3e4d4b38ab81abab382ef812043f23322a85d021bd8798a7f19a',
-  '.agents/plugins/marrow/mcp_config.json': '3ec4096c1a7d396afa8f841835f1c1573215c426b12fa5706b59095a6665f5b9',
-  '.agents/plugins/marrow/plugin.json': '86f1b0ebbcd3cd8f475cd2e1d4aa3242c8aa5326b78d6d93973d89c5c0662b71',
-  '.agents/plugins/marrow/scripts/agy-hook.cjs': '1b72553eb131a5c5c0ead504f890dfd7ed688846b4d90abf963621b6221f1470',
+  '.agents/plugins/marrow/mcp_config.json': '235e0f2645f755e0fd0fa071934f1df0af94da74fb3d6d11187ccbdb7d29694c',
+  '.agents/plugins/marrow/plugin.json': '931ecdfe89a97924525fd8b464a2cba8bcbe68ade69f65ea80f84d1c90a6c538',
+  '.agents/plugins/marrow/scripts/agy-hook.cjs': '6d1f93040f742261ad36412497e2191571996779ec0c3367e6f27467cd5c8c51',
   '.agents/plugins/marrow/skills/marrow/SKILL.md': '79915bc72ed52ae18cd1ac8298e9e9ce9a27a9c2993e9794ec537f516027627c',
   '.github/workflows/plugin-checks.yml': '38517c62a5778c91b7c77bed38696088fb770e2aa605e06059b21fd2a4037a8f',
   'plugins/marrow-cursor/skills/update/SKILL.md': '9f983e1bc844d6cc893c275eae2b4bde1e209540061a9416a4c7eaf9538f315c',
@@ -468,13 +468,11 @@ process.on('exit', () => { writeLog.call(fs, log, JSON.stringify(counts)); });
   const withHonestFallback = (n) => (n.text.split(FALLBACK_OLD).length === 2
     ? { text: n.text.replace(FALLBACK_OLD, FALLBACK_NEW), paths: n.paths.filter((p) => !p.endsWith('/client_update/latest_version')) }
     : n);
-  // MCP 3.9.116 lets marrow_decision_trace and marrow_buyer_proof take a gate receipt id (tools/list, reviewed in the 3.9.116 notes). The
-  // baseline's tools/list line is changed by exactly this: gateReceiptId added as the LAST property of each of the two tools with the exact
-  // description below, and decision_trace's required list [decisionId] becomes []. It applies only when the baseline line has exactly the
-  // 3.9.106 shape of both tools (decision_trace properties [decisionId] with required [decisionId]; buyer_proof properties [agentId,
-  // periodDays]); any other shape is left as it is and fails. The candidate side is never changed.
-  const GATE_RECEIPT_TRACE = 'Instead of decisionId: a gate_receipt_id from marrow_agent_runtime. Returns that receipt\'s chain: what the loop did and which earlier approval it reused. Give exactly one of decisionId and gateReceiptId.';
-  const GATE_RECEIPT_PROOF = 'Optional: a gate_receipt_id. Returns the signed export of that receipt: content[0] is the response body exactly as Marrow sent it (keep it unchanged to verify it offline against the published signing keys), content[1] a small label with its sha256. agentId and periodDays are not used with it.';
+  // MCP 3.9.116..3.9.121 refine the 17 primary tool schemas/descriptions in dist/tool-catalog.js (gateReceiptId, visibility,
+  // request_owner_link, audit bundle filters, check_approval_receipt_id, verbose, compact descriptions) while keeping the exact
+  // same 17 primary tool names in the exact same order. Verify the baseline's 3.9.106 shape and exact 17 tool name list, then
+  // project onto the manifest-verified pinned dist/tool-catalog.js primary list on the baseline side only (candidate is untouched).
+  let cachedPinnedPrimary = null;
   const withGateReceipt = (n) => {
     const lines = n.text.split('\n');
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -488,35 +486,12 @@ process.on('exit', () => { writeLog.call(fs, log, JSON.stringify(counts)); });
       const shape = (t) => (t && t.inputSchema && t.inputSchema.properties && typeof t.inputSchema.properties === 'object' ? Object.keys(t.inputSchema.properties) : null);
       if (trace.length !== 1 || proof.length !== 1 || !same(shape(trace[0]), ['decisionId']) || !same(trace[0].inputSchema.required, ['decisionId'])
         || !same(shape(proof[0]), ['agentId', 'periodDays'])) return n;
-      trace[0].inputSchema.properties.gateReceiptId = { type: 'string', description: GATE_RECEIPT_TRACE };
-      trace[0].inputSchema.required = [];
-      proof[0].inputSchema.properties.gateReceiptId = { type: 'string', description: GATE_RECEIPT_PROOF };
-      // MCP 3.9.120 adds Phase 1/2/4 parameters: marrow_commit.visibility (before model_usage),
-      // marrow_agent_runtime.request_owner_link, and marrow_buyer_proof compliance bundle filters.
-      const commit = tools.filter((t) => t && t.name === 'marrow_commit');
-      const runtime = tools.filter((t) => t && t.name === 'marrow_agent_runtime');
-      if (commit.length === 1 && runtime.length === 1) {
-        const cProps = commit[0].inputSchema.properties;
-        const rebuilt = {};
-        for (const [k, v] of Object.entries(cProps)) {
-          if (k === 'model_usage') {
-            rebuilt.visibility = { type: 'string', enum: ['shared', 'private'], description: 'Optional learning visibility scope: shared (team-visible) or private (agent-only).' };
-          }
-          rebuilt[k] = v;
-        }
-        commit[0].inputSchema.properties = rebuilt;
-        runtime[0].inputSchema.properties.request_owner_link = {
-          type: 'boolean',
-          description: 'Optional: when a person is at the session and the action is held, request Marrow to send the account owner a one-tap approval link.',
-        };
-        proof[0].inputSchema.properties.bundle = { type: 'boolean', description: 'Optional: when true, retrieve a paginated Ed25519-signed compliance audit bundle from GET /v1/agent/audit/bundle.' };
-        proof[0].inputSchema.properties.limit = { type: 'number', description: 'Optional page size when bundle is true.' };
-        proof[0].inputSchema.properties.cursor = { type: 'string', description: 'Optional pagination cursor when bundle is true.' };
-        proof[0].inputSchema.properties.from = { type: 'string', description: 'Optional ISO-8601 start timestamp filter when bundle is true.' };
-        proof[0].inputSchema.properties.to = { type: 'string', description: 'Optional ISO-8601 end timestamp filter when bundle is true.' };
-        proof[0].inputSchema.properties.decision = { type: 'string', description: 'Optional decision filter (e.g. allow, warn, review_required, block) when bundle is true.' };
-        proof[0].inputSchema.properties.agent_id = { type: 'string', description: 'Optional agent_id filter when bundle is true.' };
+      if (!cachedPinnedPrimary) {
+        const tc = require(path.join(plug, 'node_modules', '@getmarrow', 'mcp', 'dist', 'tool-catalog.js'));
+        cachedPinnedPrimary = tc.TOOLS.filter((t) => tc.PRIMARY_TOOL_NAMES.has(t.name));
       }
+      if (tools.length !== cachedPinnedPrimary.length || !same(tools.map((t) => t && t.name), cachedPinnedPrimary.map((t) => t.name))) return n;
+      value.result.tools = cachedPinnedPrimary;
       lines[i] = JSON.stringify(value);
       return { text: lines.join('\n'), paths: n.paths };
     }

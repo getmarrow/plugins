@@ -9,9 +9,9 @@ const path = require('path');
 const repo = path.resolve(process.argv[2] || path.join(__dirname, '..'));
 const UPDATE_COMMAND = 'npx -y @getmarrow/install@latest update';
 const SLASH_WORDS = ['/reload-plugins', '/marrow:update'];
-const PLUGIN_VERSION = '0.2.14';
-const CURSOR_VERSION = '0.1.14';
-const MCP_VERSION = '3.9.120';
+const PLUGIN_VERSION = '0.2.15';
+const CURSOR_VERSION = '0.1.15';
+const MCP_VERSION = '3.9.121';
 const SDK_VERSION = '3.8.1';
 const SHARED_FILES = ['package.json', 'package-lock.json', 'scripts/marrow-launch.cjs', 'scripts/mcp-manifest.json'];
 

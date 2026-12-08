@@ -11,7 +11,7 @@ The `getmarrow` marketplace for Claude Code, Cursor, Codex and Antigravity CLI (
 
 Each plugin governs its own host only. The Claude Code plugin does not govern Cursor, even where Cursor imports Claude Code plugins: Cursor users install the Cursor plugin (see "Install in Cursor" below).
 
-The Claude Code (`0.2.14`), Cursor (`0.1.14`) and Antigravity CLI plugins run `@getmarrow/mcp` 3.9.120 and `@getmarrow/sdk` 3.8.1 (Codex `0.1.4` pins `@getmarrow/mcp` 3.9.119 and `@getmarrow/sdk` 3.8.1). All include the free keyless seatbelt: with no account and no key, their hooks stop seven kinds of action (see "Without a key: the keyless seatbelt" below). With an account, Marrow holds risky actions for approval and keeps the audit trail.
+The Claude Code (`0.2.15`), Cursor (`0.1.15`) and Antigravity CLI (`0.1.1`) plugins run `@getmarrow/mcp` 3.9.121 and `@getmarrow/sdk` 3.8.1 (Codex `0.1.4` pins `@getmarrow/mcp` 3.9.119 and `@getmarrow/sdk` 3.8.1). All include the free keyless seatbelt: with no account and no key, their hooks stop seven kinds of action (see "Without a key: the keyless seatbelt" below). With an account, Marrow holds risky actions for approval and keeps the audit trail.
 
 **Windows:** Native Windows is not supported yet. Use WSL.
 
@@ -47,10 +47,10 @@ With no Marrow key, the Marrow MCP server shows as connected with 0 tools, and t
 Only the MCP server, without hooks, is a one-click link (a page renders it as a link or an "Add to Cursor" button):
 
 ```text
-cursor://anysphere.cursor-deeplink/mcp/install?name=marrow&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIi0tcGFja2FnZT1AZ2V0bWFycm93L21jcEAzLjkuMTIwIiwibWFycm93LW1jcCJdfQ==
+cursor://anysphere.cursor-deeplink/mcp/install?name=marrow&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIi0tcGFja2FnZT1AZ2V0bWFycm93L21jcEAzLjkuMTIxIiwibWFycm93LW1jcCJdfQ==
 ```
 
-The `config` value is base64 of `{"command":"npx","args":["-y","--package=@getmarrow/mcp@3.9.120","marrow-mcp"]}`, pinned, with no key and no `env`. The MCP server alone is warn-only: approvals are enforced only by the plugin's hooks. Unlike the plugin, the link starts the server through `npx`, which can pick up a copy of `@getmarrow/mcp` that a project's `node_modules` claims at the same version. Prefer the plugin.
+The `config` value is base64 of `{"command":"npx","args":["-y","--package=@getmarrow/mcp@3.9.121","marrow-mcp"]}`, pinned, with no key and no `env`. The MCP server alone is warn-only: approvals are enforced only by the plugin's hooks. Unlike the plugin, the link starts the server through `npx`, which can pick up a copy of `@getmarrow/mcp` that a project's `node_modules` claims at the same version. Prefer the plugin.
 
 ## What each plugin adds
 
@@ -60,7 +60,7 @@ The `config` value is base64 of `{"command":"npx","args":["-y","--package=@getma
 | MCP server | `.mcp.json`: server `marrow`. Its tools are on demand. | `mcp.json`: server `marrow`. Its tools are on demand. |
 | Skill | `skills/marrow`: when to call Marrow, holds and approvals, the key step, update commands. | `skills/marrow`: the same rules for Cursor. |
 
-Both run the pinned `@getmarrow/mcp` 3.9.120 entrypoints, the same ones the installer writes, through the same launcher. The plugins add no policy of their own.
+Both run the pinned `@getmarrow/mcp` 3.9.121 entrypoints, the same ones the installer writes, through the same launcher. The plugins add no policy of their own.
 
 Hooks are cooperative, client-reported control. They act only while the plugin is enabled and the host runs them. A configured hook never proves coverage or enforcement on its own.
 
@@ -96,10 +96,11 @@ The plugins carry the hooks, so the hold message's "run the installer activate c
 
 ## Pinned versions and updates
 
-- `package.json` and `package-lock.json` (the same files in both the Claude Code and the Cursor plugin) pin `@getmarrow/mcp` 3.9.120 and `@getmarrow/sdk` 3.8.1 with sha512 integrity, equal to `@getmarrow/install` 0.1.85's `src/pins.js`. The Codex plugins (`0.1.4`) pin `@getmarrow/mcp` 3.9.119 and `@getmarrow/sdk` 3.8.1.
+- `package.json` and `package-lock.json` (the same files in both the Claude Code and the Cursor plugin) pin `@getmarrow/mcp` 3.9.121 and `@getmarrow/sdk` 3.8.1 with sha512 integrity, equal to `@getmarrow/install` 0.1.86's `src/pins.js`. The Codex plugins (`0.1.4`) pin `@getmarrow/mcp` 3.9.119 and `@getmarrow/sdk` 3.8.1.
 - Hooks start the package with `node`, not `npx`. Each start checks every file against `scripts/mcp-manifest.json`. Claude Code installs the lockfile into the plugin's cached copy with install scripts disabled. If that copy is missing or changed, or on Cursor, which installs no plugin dependencies, the launcher installs the same lockfile once (`npm ci --ignore-scripts`, outside your project) and checks that copy the same way. Only the plugin's Marrow server (`mcp`), the context hook (your first prompt) and `prepare` install; no tool hook does. Claude Code keeps it in the plugin's data folder (`~/.claude/plugins/data/`, removed on uninstall), Cursor in `~/.marrow/cursor-plugin` (mode 700), Codex in `~/.codex/plugins/data/marrow-getmarrow/`. Nothing is fetched by version at run time and nothing runs from your project's `node_modules`.
 - If no verified copy can be loaded (for example, offline on first use), the pre-action hook holds tool calls with a "Marrow plugin:" message until one can, and the other hooks report a non-blocking error. The pre-action hook never installs and never waits for another start's install: with no verified copy it answers at once (under a second), so the host's hook timeout (20 s on the Claude Code `PreToolUse` entry, above the 14 s the pinned hook allows itself) is never the thing that decides. On a fresh install the first tool call can be held for the second or so that the Marrow server's first start (or the first prompt) needs to install the copy; measured here, a cold start took about 1.3 s to a verified copy.
 - Each plugin sets `version`, so the host keeps you on the installed copy until a new version is published and you update. Third-party Claude Code marketplaces do not auto-update unless you turn that on.
+- **Claude Code 0.2.15, Cursor 0.1.15 and Antigravity CLI 0.1.1** pin `@getmarrow/mcp` 3.9.121 (installer 0.1.86) and make the concurrent-install launcher test deterministic.
 - **Claude Code 0.2.14 and Cursor 0.1.14** pin `@getmarrow/mcp` 3.9.120 (installer 0.1.85), add the Antigravity CLI plugin (`.agents/plugins/marrow/`), scrub Marrow keys from `npm ci`, and fix `/marrow:update` to pass `-y` (`npx -y @getmarrow/install@latest update`).
 - **Claude Code 0.2.7 and Cursor 0.1.7** pin `@getmarrow/mcp` 3.9.109 and ship two small changes. The launchers (both plugins) retry a directory rename that is briefly refused (`EPERM`, `EBUSY` or `EACCES`) up to six times, about 2 seconds at most, and let Node retry a directory removal a few times; any other rename error, and any copy that does not match `scripts/mcp-manifest.json`, still stops the start (nothing unpinned ever runs), and on macOS and Linux nothing changed. The Claude Code session check prints its keyless line only while the pinned hook would really protect (see "Without a key: the keyless seatbelt").
 - To update the Claude Code plugin after Marrow reports a client update:

@@ -8,7 +8,8 @@
 const fs = require('fs');
 const { spawnSync } = require('child_process');
 
-const MCP_SPEC = '@getmarrow/mcp@3.9.120';
+// Pinned @getmarrow/mcp 3.9.121 (sha512-mrVk6FfF/uVN9iMoNKEeOm3zV9ugzC32Lwsq3fnRxcC3728ZTMj/1ODSHp99LI2IFqWjlg9p4TFGPGqmWGdoDw==).
+const MCP_SPEC = '@getmarrow/mcp@3.9.121';
 const MODE = process.argv[2] || '';
 const ENTRYPOINTS = {
   'pre-action': { sub: 'antigravity-pre-action-hook', event: 'PreToolUse', timeoutMs: 12000 },

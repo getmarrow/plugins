@@ -1,8 +1,8 @@
 {
   "schema": "marrow-plugin-mcp-manifest.v1",
   "mcp": {
-    "version": "3.9.120",
-    "integrity": "sha512-j+5e1fjPgl6leWaWcv9pmJzU2p/IwkRREp54mAriELUG2d3JicqkIubVY5/+lUheg4iBPTZPGY/CFKhzeVFK+g=="
+    "version": "3.9.121",
+    "integrity": "sha512-mrVk6FfF/uVN9iMoNKEeOm3zV9ugzC32Lwsq3fnRxcC3728ZTMj/1ODSHp99LI2IFqWjlg9p4TFGPGqmWGdoDw=="
   },
   "sdk": {
     "version": "3.8.1",
@@ -208,9 +208,9 @@
     "@getmarrow/sdk/dist/types.js.map",
     "@getmarrow/sdk/package.json"
   ],
-  "sha256": "5f42ba41044900d2149f8c96fa03077d2082e002ce20574c01fefccfc267bf11",
+  "sha256": "876836d2accb7ad64ddc3991dcf6ac8f9e8ccc8e71aa10bb2d020f8dcca3ba36",
   "source": {
     "repository": "getmarrow/marrow-mcp",
-    "commit": "be05cff94bbd4fd8694984b2b80f4a6c5fae27ce"
+    "commit": "450630610bc2f5ab7a45d6f360a1870492468590"
   }
 }
