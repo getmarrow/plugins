@@ -36,6 +36,8 @@ function result(ok, name, detail = '') {
 const t2 = require('./test-launcher-t2.cjs').start({ host, repo, result });
 // Install-lock rows (stale lock takeover, audit F2) live in tools/test-launcher-lock.cjs and run last.
 const lockRows = require('./test-launcher-lock.cjs').start({ host, repo, result });
+// Cache-pruning and zero-rollback (.min-version) rows live in tools/test-launcher-prune.cjs.
+const pruneRows = require('./test-launcher-prune.cjs').start({ host, repo, result });
 
 // A preload that records every child process the launcher (or npm) starts, so a test can show that a hook
 // ran no npm at all.
@@ -102,7 +104,8 @@ const genuine = (r) => OWN_DENY.test(r.stdout + r.stderr);
 const heldByLauncher = (r) => (host === 'cursor'
   ? r.status === 2 && /Marrow plugin:/.test(r.stderr) && /"permission":"deny"/.test(r.stdout)
   : r.status === 0 && /"permissionDecision":"deny"/.test(r.stdout) && /Marrow plugin:/.test(r.stdout));
-const dataCopies = (plugin) => (fs.existsSync(plugin.data) ? fs.readdirSync(plugin.data) : []);
+const dataEntries = (plugin) => (fs.existsSync(plugin.data) ? fs.readdirSync(plugin.data) : []);
+const dataCopies = (plugin) => dataEntries(plugin).filter((e) => e !== '.min-version');
 
 // 1 fast path
 {
@@ -121,7 +124,8 @@ let boot;
   const entries = dataCopies(boot);
   const copy = entries.find((e) => /^mcp-\d+\.\d+\.\d+-[0-9a-f]{16}$/.test(e));
   result(Boolean(copy) && (fs.statSync(path.join(boot.data, copy)).mode & 0o777) === 0o700, '2b data copy is mode 700');
-  result(entries.length === 1, '2c no lock or stage left', entries.join(','));
+  const minStat = fs.lstatSync(path.join(boot.data, '.min-version'));
+  result(entries.length === 1 && minStat.isFile() && (process.platform === 'win32' || (minStat.mode & 0o777) === 0o600), '2c no lock or stage left; .min-version recorded mode 600', dataEntries(boot).join(','));
   const again = launch(boot, [H.pre]);
   result(genuine(again), '2d pre-action hook runs the data copy', `${again.ms} ms`);
   const prepAgain = launch(boot, ['prepare'], { input: '' });
@@ -314,6 +318,7 @@ function serverStart() {
 concurrent().then(async () => {
   serverStart();
   await t2.finish();
+  await pruneRows.finish();
   await lockRows.finish(); // after T2: its timing rows (a takeover within 10 s) need a quiet machine
   const canary = netGuard.canaryRow(work);
   result(canary.ok, 'NET canary: a child under the shared guard is refused on a public-looking name, IP literals, a mapped address, a decimal form and a look-alike, one tagged line each, and loopback is left alone', canary.detail);

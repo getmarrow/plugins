@@ -87,6 +87,7 @@ const TEST_COMMIT_FILES = [
   'tools/pins-check-ci.cjs',
   'tools/test-cursor-first-install.cjs',
   'tools/test-launcher-lock.cjs',
+  'tools/test-launcher-prune.cjs',
   'tools/test-launcher-t2.cjs',
   'tools/test-launcher.cjs',
   'tools/test-session-check.cjs',
@@ -95,7 +96,7 @@ const TEST_COMMIT_FILES = [
 // bytes and not any content under these names. This file holds the pins, so it cannot pin itself: its own name stays allowed as before.
 const TEST_FILE_SHA256 = {
   'test/child-isolation.cjs': 'ea1739f63ad04faddf7317695da34a6bd44dfd9fce05536368cdb1ef7d687107',
-  'test/child-isolation.test.cjs': 'a40644aa18499a6de28d7dd779cec543085ad06a7870f66c42a1d1c8ee760d00',
+  'test/child-isolation.test.cjs': '8302fb7d8f518e105623402923727e07050ae6f974e416b47c0afd4a27f82c9f',
   'test/fixtures/git-push-local-control.cjs': '5da537afc24b7a32fb4e4a7242776a0e0a889c05d502777d80c2487d7b2c9cb2',
   'test/fixtures/git-push-swallow.cjs': '2d28c87eec0570d5f2cc50036df057df1d0e20cd1a7f92eb4ab9976aa70f8b8e',
   'test/fixtures/isolation-probe.cjs': 'aebbe483d52d3023ee487b126bdb9530a07c3e85f6d4c0415182dbc88c6367f2',
@@ -105,9 +106,10 @@ const TEST_FILE_SHA256 = {
   'tools/bench-hooks.cjs': '3b7d63f58871145cc378c47abaf29940b74dc8ae78538cb766a07ab4ae1e47a5',
   'tools/pins-check-ci.cjs': '2f89935cfcd52f6cd166008051e2df616cb7fa277671c712eb191ad9833ed1d0',
   'tools/test-cursor-first-install.cjs': 'd1251dba0875d04cbe5006e6400f2db168460cfa83e2399deb6fd378c6167ba0',
-  'tools/test-launcher-lock.cjs': 'a39ff03932bb3e80b66bf25616cecf0e293ceb33aebb9c9c11ce3b1caa8f2940',
-  'tools/test-launcher.cjs': 'aed72772403e02445d0857bdd63d74dac0e1ad95e30b8c29779f327582db5fe5',
-  'tools/test-session-check.cjs': '5ff79616fe0388e8dfcda5bf6b61c31354ebda3dc96b01c500f639a71f6ce0b4',
+  'tools/test-launcher-lock.cjs': '85abd931645aa3ab65820f9851075dd03db88bc7cbffd7b938bf76da23a6a9e1',
+  'tools/test-launcher-prune.cjs': '0056ed8db779ce21020298e660aaff660827bef19dec7a7dace1e4f6ae55aaac',
+  'tools/test-launcher.cjs': '8f8e1270ae77035cecf152a375e21fbf84637578598a90eddfb367ac50e4914c',
+  'tools/test-session-check.cjs': '042495f3902c02bf15fead32a53a8dc7a7a1b53ac48e3f41e55716b28945e984',
 };
 // The two files of the pub-fix ride (0de66126): SECURITY.md and the CODEOWNERS file. T2-13 is a closed set, so they are named and pinned to
 // their sha256 the same way; no other name is added for them.

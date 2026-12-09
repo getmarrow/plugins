@@ -233,8 +233,8 @@ function start({ host, repo, result }) {
       const r = await run(c, ['prepare']);
       const names = entries(c);
       result(r.status === 0 && r.ms < 10000 && exists(c.copy) && !exists(c.lock), 'lock: a lock older than 135 s is taken over even with a live owner pid, prepare exits 0', `exit ${r.status}, ${r.ms} ms`);
-      result(!names.includes(path.basename(oldStage)) && names.includes(path.basename(freshStage)) && names.includes(path.basename(otherStage)),
-        'lock: the sweep removes only this install\'s stage dirs older than the stale age (a younger one and another version\'s are kept)');
+      result(!names.includes(path.basename(oldStage)) && names.includes(path.basename(freshStage)) && !names.includes(path.basename(otherStage)),
+        'lock: the sweep/prune removes stale stage dirs for both this install and older versions (a younger stage dir of this install is kept)');
     }
 
     // 4b. the age rule also frees locks whose owner file is missing or garbled once they are older than the stale age.
@@ -251,8 +251,8 @@ function start({ host, repo, result }) {
       plant(c, { owner: { pid: await deadPid() } });
       const shim = countingNpm('concurrent', { sleepSeconds: 2 });
       const runs = await Promise.all([1, 2, 3, 4, 5, 6].map(() => run(c, ['prepare'], shim)));
-      const names = entries(c);
-      result(runs.every((r) => r.status === 0) && shim.runs() === 1 && exists(c.copy) && names.length === 1 && names[0] === c.id,
+      const names = entries(c).filter((n) => n !== '.min-version');
+      result(runs.every((r) => r.status === 0) && shim.runs() === 1 && exists(c.copy) && names.length === 1 && names[0] === c.id && exists(path.join(c.data, '.min-version')),
         'lock: 6 concurrent starts over one dead owner\'s lock: exactly one install (one npm run), all exit 0, no lock or stage left', `npm runs ${shim.runs()}, exits ${runs.map((r) => r.status).join('')}, left ${names.length}`);
     }
     {
@@ -260,8 +260,8 @@ function start({ host, repo, result }) {
       plant(c, { owner: { pid: live.pid }, ageMs: STALE_MS + 10000 });
       const shim = countingNpm('concurrent-age', { sleepSeconds: 2 });
       const runs = await Promise.all([1, 2, 3, 4, 5, 6].map(() => run(c, ['prepare'], shim)));
-      const names = entries(c);
-      result(runs.every((r) => r.status === 0) && shim.runs() === 1 && names.length === 1 && names[0] === c.id,
+      const names = entries(c).filter((n) => n !== '.min-version');
+      result(runs.every((r) => r.status === 0) && shim.runs() === 1 && names.length === 1 && names[0] === c.id && exists(path.join(c.data, '.min-version')),
         'lock: 6 concurrent starts over one stale-by-age lock: exactly one install, all exit 0, no lock or stage left', `npm runs ${shim.runs()}, left ${names.join(',')}`);
     }
 
