@@ -290,6 +290,103 @@ for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execF
         'min-version: symlinked .min-version is never followed or overwritten',
         `exit ${prep.status}`);
     }
+
+    // 3f. Unified floor: verified startup advances BOTH pluginDataDir/.min-version and ~/.marrow/runtime/mcp/.min-version (mode 0600).
+    {
+      const c = setup();
+      const sharedDir = path.join(c.home, '.marrow', 'runtime', 'mcp');
+      const sharedMin = path.join(sharedDir, '.min-version');
+      fs.mkdirSync(sharedDir, { recursive: true, mode: 0o700 });
+      if (POSIX) {
+        fs.chmodSync(path.join(c.home, '.marrow'), 0o700);
+        fs.chmodSync(path.join(c.home, '.marrow', 'runtime'), 0o700);
+        fs.chmodSync(sharedDir, 0o700);
+      }
+      fs.writeFileSync(sharedMin, '3.9.99\n', { mode: 0o600 });
+      const prep = run(c, ['prepare']);
+      const localMin = path.join(c.data, '.min-version');
+      const localOk = exists(localMin) && fs.readFileSync(localMin, 'utf8').trim() === c.version
+        && (!POSIX || (fs.lstatSync(localMin).mode & 0o777) === 0o600);
+      const sharedOk = exists(sharedMin) && fs.readFileSync(sharedMin, 'utf8').trim() === c.version
+        && (!POSIX || (fs.lstatSync(sharedMin).mode & 0o777) === 0o600);
+      result(prep.status === 0 && localOk && sharedOk,
+        'unified min-version: verified startup monotonically advances both pluginDataDir/.min-version and ~/.marrow/runtime/mcp/.min-version (mode 0600)',
+        `exit ${prep.status}`);
+    }
+
+    // 3g. Unified floor: higher ~/.marrow/runtime/mcp/.min-version blocks prepare, mcp, pre-action, and bundled fast path even when pluginDataDir/.min-version is absent or lower.
+    {
+      const c = setup();
+      const sharedDir = path.join(c.home, '.marrow', 'runtime', 'mcp');
+      const sharedMin = path.join(sharedDir, '.min-version');
+      fs.mkdirSync(c.data, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(c.data, '.min-version'), '3.9.99\n', { mode: 0o600 });
+      fs.mkdirSync(sharedDir, { recursive: true, mode: 0o700 });
+      if (POSIX) {
+        fs.chmodSync(path.join(c.home, '.marrow'), 0o700);
+        fs.chmodSync(path.join(c.home, '.marrow', 'runtime'), 0o700);
+        fs.chmodSync(sharedDir, 0o700);
+      }
+      fs.writeFileSync(sharedMin, '9.9.9\n', { mode: 0o600 });
+      const spy = spied();
+      const prep = run(c, ['prepare'], { extra: spy.env });
+      const mcp = run(c, ['mcp'], { extra: spy.env });
+      const pre = run(c, [PRE], { extra: spy.env, input: pushEvent(c.project) });
+      const sharedStayed = fs.readFileSync(sharedMin, 'utf8').trim() === '9.9.9';
+      result(prep.status === 1 && /older @getmarrow\/mcp/.test(prep.stderr) && mcp.status === 1 && mcp.stdout === ''
+        && heldByLauncher(pre) && /older @getmarrow\/mcp/.test(pre.stdout + pre.stderr)
+        && spy.calls().length === 0 && sharedStayed,
+      'unified min-version: higher ~/.marrow/runtime/mcp/.min-version blocks prepare, mcp and pre-action without running npm',
+      `prep=${prep.status} mcp=${mcp.status} pre=${pre.status} spawns=${spy.calls().length}`);
+
+      const bundled = setup({ withModules: true });
+      const bSharedDir = path.join(bundled.home, '.marrow', 'runtime', 'mcp');
+      const bSharedMin = path.join(bSharedDir, '.min-version');
+      fs.mkdirSync(bSharedDir, { recursive: true, mode: 0o700 });
+      if (POSIX) {
+        fs.chmodSync(path.join(bundled.home, '.marrow'), 0o700);
+        fs.chmodSync(path.join(bundled.home, '.marrow', 'runtime'), 0o700);
+        fs.chmodSync(bSharedDir, 0o700);
+      }
+      fs.writeFileSync(bSharedMin, '9.9.9\n', { mode: 0o600 });
+      const preBundled = run(bundled, [PRE], { input: pushEvent(bundled.project) });
+      result(heldByLauncher(preBundled) && !genuine(preBundled) && fs.readFileSync(bSharedMin, 'utf8').trim() === '9.9.9',
+        'unified min-version: higher ~/.marrow/runtime/mcp/.min-version blocks bundled ROOT/node_modules fast path too');
+    }
+
+    // 3h. Unified floor: non-private ~/.marrow (0755) or symlinked ~/.marrow/runtime/mcp/.min-version is never followed, mutated or overwritten (POSIX).
+    if (POSIX) {
+      const c = setup();
+      const marrowDir = path.join(c.home, '.marrow');
+      const runtimeDir = path.join(marrowDir, 'runtime');
+      const mcpDir = path.join(runtimeDir, 'mcp');
+      fs.mkdirSync(mcpDir, { recursive: true, mode: 0o755 });
+      fs.chmodSync(marrowDir, 0o755);
+      fs.writeFileSync(path.join(mcpDir, '.min-version'), '9.9.9\n', { mode: 0o600 });
+      const prepLoose = run(c, ['prepare']);
+      const modeUnchanged = (fs.lstatSync(marrowDir).mode & 0o777) === 0o755;
+      const contentUnchanged = fs.readFileSync(path.join(mcpDir, '.min-version'), 'utf8') === '9.9.9\n';
+      result(prepLoose.status === 0 && modeUnchanged && contentUnchanged,
+        'unified min-version: non-private ~/.marrow (0755) is ignored for shared floor and never chmodded or overwritten',
+        `exit ${prepLoose.status}`);
+
+      const s = setup();
+      const sMarrow = path.join(s.home, '.marrow');
+      const sRuntime = path.join(sMarrow, 'runtime');
+      const sMcp = path.join(sRuntime, 'mcp');
+      fs.mkdirSync(sMcp, { recursive: true, mode: 0o700 });
+      fs.chmodSync(sMarrow, 0o700);
+      fs.chmodSync(sRuntime, 0o700);
+      fs.chmodSync(sMcp, 0o700);
+      const outside = path.join(s.dir, 'outside-shared-min');
+      fs.writeFileSync(outside, '9.9.9\n', { mode: 0o600 });
+      const sLink = path.join(sMcp, '.min-version');
+      fs.symlinkSync(outside, sLink);
+      const prepSym = run(s, ['prepare']);
+      result(prepSym.status === 0 && fs.lstatSync(sLink).isSymbolicLink() && fs.readFileSync(outside, 'utf8') === '9.9.9\n',
+        'unified min-version: symlinked ~/.marrow/runtime/mcp/.min-version is never followed or overwritten',
+        `exit ${prepSym.status}`);
+    }
   }
 
   async function finish() {

@@ -284,7 +284,7 @@ check('Antigravity CLI plugin (.agents/plugins/marrow) matches schema and coexis
   const agyManifest = json(`${agy}/plugin.json`);
   assert.strictEqual(agyManifest.name, 'marrow');
   const agyMcp = json(`${agy}/mcp_config.json`);
-  assert.ok(agyMcp.mcpServers && agyMcp.mcpServers.marrow && agyMcp.mcpServers.marrow.command);
+  assert.deepStrictEqual(agyMcp, { mcpServers: { marrow: { command: 'node', args: ['./scripts/agy-hook.cjs', 'mcp'] } } }, 'Antigravity MCP config uses agy-hook.cjs mcp launcher with no npx or inline env');
   assert.strictEqual(agyMcp.mcpServers.marrow.env, undefined, 'no inline env or secrets in mcp_config.json');
   const agyHooks = json(`${agy}/hooks.json`);
   assert.ok(agyHooks.marrow && typeof agyHooks.marrow === 'object');
@@ -298,6 +298,7 @@ check('Antigravity CLI plugin (.agents/plugins/marrow) matches schema and coexis
   assert.strictEqual(agyHooks.marrow.Stop[0].hooks, undefined, 'Stop must be flat without hooks wrapper');
   assert.ok(typeof agyHooks.marrow.Stop[0].command === 'string', 'Stop handler has command');
   assert.ok(fs.existsSync(path.join(repo, agy, 'skills/marrow/SKILL.md')), 'Antigravity SKILL.md exists');
+  assert.ok(fs.existsSync(path.join(repo, agy, 'skills/update/SKILL.md')), 'Antigravity update SKILL.md exists');
   assert.ok(fs.existsSync(path.join(repo, agy, 'scripts/agy-hook.cjs')), 'Antigravity hook script exists');
 });
 

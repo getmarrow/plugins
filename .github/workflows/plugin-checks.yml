@@ -26,6 +26,9 @@ jobs:
       - name: Codex and Antigravity plugin consistency checks
         run: node tools/codex-check.cjs
 
+      - name: Antigravity hook and cached runtime tests
+        run: node tools/test-agy-hook.cjs
+
   runtime:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

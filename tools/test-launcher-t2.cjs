@@ -85,6 +85,7 @@ const TEST_COMMIT_FILES = [
   'test/npm-env.cjs',
   'tools/bench-hooks.cjs',
   'tools/pins-check-ci.cjs',
+  'tools/test-agy-hook.cjs',
   'tools/test-cursor-first-install.cjs',
   'tools/test-launcher-lock.cjs',
   'tools/test-launcher-prune.cjs',
@@ -96,7 +97,7 @@ const TEST_COMMIT_FILES = [
 // bytes and not any content under these names. This file holds the pins, so it cannot pin itself: its own name stays allowed as before.
 const TEST_FILE_SHA256 = {
   'test/child-isolation.cjs': 'ea1739f63ad04faddf7317695da34a6bd44dfd9fce05536368cdb1ef7d687107',
-  'test/child-isolation.test.cjs': '8302fb7d8f518e105623402923727e07050ae6f974e416b47c0afd4a27f82c9f',
+  'test/child-isolation.test.cjs': 'a39a186d49d56be994f3bd014f15db52c0a5b30ec3e105b77476f29f27ab9329',
   'test/fixtures/git-push-local-control.cjs': '5da537afc24b7a32fb4e4a7242776a0e0a889c05d502777d80c2487d7b2c9cb2',
   'test/fixtures/git-push-swallow.cjs': '2d28c87eec0570d5f2cc50036df057df1d0e20cd1a7f92eb4ab9976aa70f8b8e',
   'test/fixtures/isolation-probe.cjs': 'aebbe483d52d3023ee487b126bdb9530a07c3e85f6d4c0415182dbc88c6367f2',
@@ -105,11 +106,12 @@ const TEST_FILE_SHA256 = {
   'test/npm-env.cjs': '0896cdc9494afbdc5b8be86298c1c1cd426193b1f3dfa825f4fdbfcb30141566',
   'tools/bench-hooks.cjs': '3b7d63f58871145cc378c47abaf29940b74dc8ae78538cb766a07ab4ae1e47a5',
   'tools/pins-check-ci.cjs': '2f89935cfcd52f6cd166008051e2df616cb7fa277671c712eb191ad9833ed1d0',
+  'tools/test-agy-hook.cjs': '93dfbce40f5893e8928b61d60ed3a6be9e623f588347ec9943eb09290be318c5',
   'tools/test-cursor-first-install.cjs': 'd1251dba0875d04cbe5006e6400f2db168460cfa83e2399deb6fd378c6167ba0',
   'tools/test-launcher-lock.cjs': '85abd931645aa3ab65820f9851075dd03db88bc7cbffd7b938bf76da23a6a9e1',
-  'tools/test-launcher-prune.cjs': '0056ed8db779ce21020298e660aaff660827bef19dec7a7dace1e4f6ae55aaac',
+  'tools/test-launcher-prune.cjs': 'ae37dfece6c0bd7114022d29664af35ac0e3a016bd0ded66db0661719ba9b3c3',
   'tools/test-launcher.cjs': '8f8e1270ae77035cecf152a375e21fbf84637578598a90eddfb367ac50e4914c',
-  'tools/test-session-check.cjs': '042495f3902c02bf15fead32a53a8dc7a7a1b53ac48e3f41e55716b28945e984',
+  'tools/test-session-check.cjs': '3d5e4eb3a9e6c811d50d25a5cc1f1d11dbbf7cb231e50649ff617aa1a72c2846',
 };
 // The two files of the pub-fix ride (0de66126): SECURITY.md and the CODEOWNERS file. T2-13 is a closed set, so they are named and pinned to
 // their sha256 the same way; no other name is added for them.
@@ -149,13 +151,14 @@ const UPDATE_FILES = ['plugins/marrow/.claude-plugin/icon.png', 'plugins/marrow/
 // Wave 3 non-pin additions: Antigravity CLI plugin, Cursor update skill, expanded CI workflow and codex-check updates.
 const WAVE3_FILE_SHA256 = {
   '.agents/plugins/marrow/hooks.json': '0319153cb6af3e4d4b38ab81abab382ef812043f23322a85d021bd8798a7f19a',
-  '.agents/plugins/marrow/mcp_config.json': '235e0f2645f755e0fd0fa071934f1df0af94da74fb3d6d11187ccbdb7d29694c',
+  '.agents/plugins/marrow/mcp_config.json': '949b8e3598b556fa45aa5cf7c92a48c941d9663d319bfc67b5d4e38cbbffbaea',
   '.agents/plugins/marrow/plugin.json': '931ecdfe89a97924525fd8b464a2cba8bcbe68ade69f65ea80f84d1c90a6c538',
-  '.agents/plugins/marrow/scripts/agy-hook.cjs': '6d1f93040f742261ad36412497e2191571996779ec0c3367e6f27467cd5c8c51',
-  '.agents/plugins/marrow/skills/marrow/SKILL.md': '79915bc72ed52ae18cd1ac8298e9e9ce9a27a9c2993e9794ec537f516027627c',
-  '.github/workflows/plugin-checks.yml': '38517c62a5778c91b7c77bed38696088fb770e2aa605e06059b21fd2a4037a8f',
+  '.agents/plugins/marrow/scripts/agy-hook.cjs': 'af5bf35a99b014efec7fa2f12d6f6bbc66757c0b30ede00fc0a766ad0f4fb32e',
+  '.agents/plugins/marrow/skills/marrow/SKILL.md': 'a05582de254eac0bab9fa8ec0e8ed0da1298a213486fdecc13bae54b7325e89f',
+  '.agents/plugins/marrow/skills/update/SKILL.md': 'c2006f4fbb914eda1a3a8f8233d7c5a41216be4fbca671c0acd1ff23999e8fe9',
+  '.github/workflows/plugin-checks.yml': 'c02fbdcafe2a828cae1161301983360c5c8f9fb1285ce604656d43fc98af45d5',
   'plugins/marrow-cursor/skills/update/SKILL.md': '9f983e1bc844d6cc893c275eae2b4bde1e209540061a9416a4c7eaf9538f315c',
-  'tools/codex-check.cjs': '9f4f0176f77a1f69e11ebc6cfd046524b08add4ee9a5ed13f52af148af730760',
+  'tools/codex-check.cjs': '4e0f8cedb22cb4c82610dd454fab5a4c0d196eb641575bb703da86156dee9e08',
 };
 const WAVE3_FILES = Object.keys(WAVE3_FILE_SHA256).sort();
 // The files the Codex 0.1.4 repin moved in the two Codex plugins (MCP 3.9.119 and SDK 3.8.1).
@@ -183,7 +186,7 @@ const CODEX_FILE_SHA256 = {
   'codex/marrow-advisory/package.json': 'e3667df20ba5fb8fdccebdd967ea0f986484d2de5ddec1ef405ff0a53e44371f',
   'codex/marrow-advisory/scripts/marrow-launch.cjs': 'feb255f71e7f5dc4d510790c68f06104ee0d5c4f0818669a11784fbe1abf9d66',
   'codex/marrow-advisory/scripts/mcp-manifest.json': '4f17b04555d5d7bb9570ec9df59c3f7cff7487f6daec92c082f69917cb35a6b8',
-  'codex/marrow-advisory/skills/marrow/SKILL.md': '0b50e66849645bb7999b0ddd429caf33db1e0e2df57d8b03191b85b4ca90eef9',
+  'codex/marrow-advisory/skills/marrow/SKILL.md': '4141596234eb19004d24ef051cacc5653f82ff987cb76619d6f6727de9a9cfcf',
   'codex/marrow-advisory/skills/marrow/references/hosts.md': 'd0f533ec94cc64c4e0a773f454e3ff73378f4127a56824be80dfea60bd21aed7',
   'codex/marrow-advisory/skills/update/SKILL.md': '3f2dfec3537f38d8f8d6ad3b0aa71c60cfeed10dadcb44561a13203b8fae2aca',
   'codex/marrow/.codex-plugin/plugin.json': '147986d5ed9faf86afd72f6837f50f54d6c84b182061d8eff63fe02db4903955',
@@ -191,7 +194,7 @@ const CODEX_FILE_SHA256 = {
   'codex/marrow/package.json': 'aa2b93ceb5266e2db2ab657a00bf3058469224bb9867aec47a4615d355169fc6',
   'codex/marrow/scripts/marrow-launch.cjs': 'feb255f71e7f5dc4d510790c68f06104ee0d5c4f0818669a11784fbe1abf9d66',
   'codex/marrow/scripts/mcp-manifest.json': '4f17b04555d5d7bb9570ec9df59c3f7cff7487f6daec92c082f69917cb35a6b8',
-  'codex/marrow/skills/marrow/SKILL.md': '0b50e66849645bb7999b0ddd429caf33db1e0e2df57d8b03191b85b4ca90eef9',
+  'codex/marrow/skills/marrow/SKILL.md': '4141596234eb19004d24ef051cacc5653f82ff987cb76619d6f6727de9a9cfcf',
   'codex/marrow/skills/marrow/references/hosts.md': 'd0f533ec94cc64c4e0a773f454e3ff73378f4127a56824be80dfea60bd21aed7',
   'codex/marrow/skills/update/SKILL.md': '3f2dfec3537f38d8f8d6ad3b0aa71c60cfeed10dadcb44561a13203b8fae2aca',
 };
