@@ -1,11 +1,10 @@
 {
   "mcpServers": {
     "marrow": {
-      "command": "npx",
+      "command": "node",
       "args": [
-        "-y",
-        "--package=@getmarrow/mcp@3.9.121",
-        "marrow-mcp"
+        "./scripts/agy-hook.cjs",
+        "mcp"
       ]
     }
   }

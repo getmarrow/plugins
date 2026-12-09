@@ -431,9 +431,28 @@ function compareSemver(a, b) {
   return 0;
 }
 
+function maxSemver(a, b) {
+  if (!a) return b || null;
+  if (!b) return a;
+  return compareSemver(a, b) >= 0 ? a : b;
+}
+
 function pluginDataDir() {
   const data = CURSOR ? path.join(os.homedir(), '.marrow', 'cursor-plugin') : process.env.CLAUDE_PLUGIN_DATA;
   return data && path.isAbsolute(data) ? data : null;
+}
+
+function sharedRuntimeChain() {
+  try {
+    const home = os.homedir();
+    if (!home || !path.isAbsolute(home)) return null;
+    const marrowDir = path.join(home, '.marrow');
+    const runtimeDir = path.join(marrowDir, 'runtime');
+    const mcpDir = path.join(runtimeDir, 'mcp');
+    return [marrowDir, runtimeDir, mcpDir];
+  } catch {
+    return null;
+  }
 }
 
 function safeDataDir(data) {
@@ -458,19 +477,60 @@ function readMinVersion(data) {
   }
 }
 
-function recordMinVersion(data, version) {
-  if (!VERSION_RE.test(String(version)) || !safeDataDir(data)) return;
+function readSharedMinVersion() {
+  const chain = sharedRuntimeChain();
+  if (!chain || !chain.every((dir) => privateDir(dir))) return null;
   try {
-    const current = readMinVersion(data);
+    const file = path.join(chain[2], MIN_VERSION_FILE);
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || !owned(stat) || (POSIX && (stat.mode & 0o077) !== 0) || stat.size > 64) return null;
+    const value = fs.readFileSync(file, 'utf8').trim();
+    return VERSION_RE.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function readEffectiveMinVersion(data) {
+  return maxSemver(data ? readMinVersion(data) : null, readSharedMinVersion());
+}
+
+function ensureSharedRuntimeDir() {
+  const chain = sharedRuntimeChain();
+  if (!chain) return null;
+  for (const dir of chain) {
+    let exists = false;
+    try {
+      fs.lstatSync(dir);
+      exists = true;
+    } catch (err) {
+      if (!err || err.code !== 'ENOENT') return null;
+    }
+    if (!exists) {
+      try {
+        fs.mkdirSync(dir, { mode: 0o700 });
+        if (POSIX) fs.chmodSync(dir, 0o700);
+      } catch (err) {
+        if (!err || err.code !== 'EEXIST') return null;
+      }
+    }
+    if (!privateDir(dir)) return null;
+  }
+  return chain[2];
+}
+
+function writeMinVersionFile(dir, version, current) {
+  if (!VERSION_RE.test(String(version))) return;
+  try {
     if (current && compareSemver(current, version) >= 0) return;
-    const target = path.join(data, MIN_VERSION_FILE);
+    const target = path.join(dir, MIN_VERSION_FILE);
     try {
       const existing = fs.lstatSync(target);
       if (!existing.isFile() || !owned(existing)) return;
     } catch (err) {
       if (!err || err.code !== 'ENOENT') return;
     }
-    const tmp = path.join(data, `${MIN_VERSION_FILE}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
+    const tmp = path.join(dir, `${MIN_VERSION_FILE}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
     try {
       fs.writeFileSync(tmp, `${version}\n`, { flag: 'wx', mode: 0o600 });
       if (POSIX) fs.chmodSync(tmp, 0o600);
@@ -481,6 +541,17 @@ function recordMinVersion(data, version) {
   } catch {
     // best effort
   }
+}
+
+function recordMinVersion(data, version) {
+  if (!safeDataDir(data)) return;
+  writeMinVersionFile(data, version, readMinVersion(data));
+}
+
+function recordSharedMinVersion(version) {
+  const shared = ensureSharedRuntimeDir();
+  if (!shared) return;
+  writeMinVersionFile(shared, version, readSharedMinVersion());
 }
 
 // Stage directories and moved-aside locks of killed installs, older than the stale age. Run only by the start that holds the lock.
@@ -532,8 +603,11 @@ function pruneOldCopies(data, id) {
 }
 
 function finalizeVerifiedCopy(data, id, version) {
-  recordMinVersion(data, version);
-  pruneOldCopies(data, id);
+  if (data) {
+    recordMinVersion(data, version);
+    pruneOldCopies(data, id);
+  }
+  recordSharedMinVersion(version);
 }
 
 // One-time install into ${CLAUDE_PLUGIN_DATA}; concurrent starts wait on a lock directory. Claude Code
@@ -544,7 +618,7 @@ function finalizeVerifiedCopy(data, id, version) {
 function dataCopy(manifest, install) {
   const data = pluginDataDir();
   if (!data) return { why: install ? 'folder' : 'idle' };
-  const minVersion = readMinVersion(data);
+  const minVersion = readEffectiveMinVersion(data);
   if (minVersion && compareSemver(manifest.mcp.version, minVersion) < 0) return { why: 'downgrade' };
   const id = `mcp-${manifest.mcp.version}-${manifest.sha256.slice(0, 16)}`;
   const dir = path.join(data, id);
@@ -569,7 +643,7 @@ function dataCopy(manifest, install) {
     if (token === 'folder') return { why: 'folder' };
     if (!token) {
       sleep(250);
-      const latestMin = readMinVersion(data);
+      const latestMin = readEffectiveMinVersion(data);
       if (latestMin && compareSemver(manifest.mcp.version, latestMin) < 0) return { why: 'downgrade' };
       entry = check();
       if (entry) {
@@ -579,7 +653,7 @@ function dataCopy(manifest, install) {
       continue;
     }
     try {
-      const latestMin = readMinVersion(data);
+      const latestMin = readEffectiveMinVersion(data);
       if (latestMin && compareSemver(manifest.mcp.version, latestMin) < 0) return { why: 'downgrade' };
       entry = check();
       if (entry) {
@@ -592,7 +666,7 @@ function dataCopy(manifest, install) {
       if (why) return { why };
       entry = check();
       if (!entry) return { why: 'mismatch' };
-      const postMin = readMinVersion(data);
+      const postMin = readEffectiveMinVersion(data);
       if (postMin && compareSemver(manifest.mcp.version, postMin) < 0) {
         removeQuietly(dir);
         return { why: 'downgrade' };
@@ -831,12 +905,12 @@ function main() {
   const manifest = loadManifest();
   if (!manifest) return fail('its pinned @getmarrow/mcp manifest is missing or does not match package.json.');
   const data = pluginDataDir();
-  const minVersion = data ? readMinVersion(data) : null;
+  const minVersion = readEffectiveMinVersion(data);
   if (minVersion && compareSemver(manifest.mcp.version, minVersion) < 0) return failFor('downgrade');
   const install = INSTALLERS.has(args[0]);
   let entry = verifiedEntry(manifest, path.join(ROOT, 'node_modules'));
   if (entry) {
-    if (data) finalizeVerifiedCopy(data, `mcp-${manifest.mcp.version}-${manifest.sha256.slice(0, 16)}`, manifest.mcp.version);
+    finalizeVerifiedCopy(data, `mcp-${manifest.mcp.version}-${manifest.sha256.slice(0, 16)}`, manifest.mcp.version);
   } else {
     const copy = dataCopy(manifest, install);
     if (!copy.entry) return failFor(copy.why);
