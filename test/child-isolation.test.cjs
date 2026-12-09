@@ -462,7 +462,7 @@ test('static: every tool that can start a child loads the isolation before child
   const ISOLATE = "require('../test/isolate.cjs')";
   const tools = fs.readdirSync(path.join(REPO_ROOT, 'tools')).filter((name) => name.endsWith('.cjs'));
   const spawners = tools.filter((name) => CHILD.test(READ(path.join(REPO_ROOT, 'tools', name)))).sort();
-  assert.deepEqual(spawners, ['bench-hooks.cjs', 'pins-check-ci.cjs', 'test-cursor-first-install.cjs', 'test-launcher-lock.cjs', 'test-launcher-t2.cjs', 'test-launcher-win32.cjs', 'test-launcher.cjs', 'test-session-check.cjs']);
+  assert.deepEqual(spawners, ['bench-hooks.cjs', 'pins-check-ci.cjs', 'test-cursor-first-install.cjs', 'test-launcher-lock.cjs', 'test-launcher-prune.cjs', 'test-launcher-t2.cjs', 'test-launcher-win32.cjs', 'test-launcher.cjs', 'test-session-check.cjs']);
   for (const name of spawners) {
     const text = READ(path.join(REPO_ROOT, 'tools', name));
     const first = text.indexOf(ISOLATE);
@@ -484,7 +484,7 @@ test('static: every tool that can start a child loads the isolation before child
 // ---- network lint (plugins-test-network): the five test tools must use the shared, private npm environment and the loopback guard ----
 // networkLint() judges the text of a tool: no npm_config_* copied from the runner, the npm-env helper loaded, and every spawn of node or npm
 // (spawn, spawnSync, execFile, execFileSync, fork) carries an env option, so no child can inherit the runner's registry, token or proxy.
-const NETWORK_TOOLS = ['test-launcher.cjs', 'test-launcher-lock.cjs', 'test-launcher-t2.cjs', 'test-launcher-win32.cjs', 'test-session-check.cjs'];
+const NETWORK_TOOLS = ['test-launcher.cjs', 'test-launcher-lock.cjs', 'test-launcher-prune.cjs', 'test-launcher-t2.cjs', 'test-launcher-win32.cjs', 'test-session-check.cjs'];
 function callsOf(text) {
   // returns [{ name, args }] for each spawn-like call, where args is the balanced text between the call parentheses
   const out = [];
