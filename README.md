@@ -13,7 +13,7 @@ Each plugin governs its own host only. The Claude Code plugin does not govern Cu
 
 The Claude Code (`0.2.16`), Cursor (`0.1.16`) and Antigravity CLI (`0.1.2`) plugins run `@getmarrow/mcp` 3.9.122 and `@getmarrow/sdk` 3.8.1 (Codex `0.1.4` pins `@getmarrow/mcp` 3.9.119 and `@getmarrow/sdk` 3.8.1). All include the free keyless seatbelt: with no account and no key, their hooks stop seven kinds of action (see "Without a key: the keyless seatbelt" below). With an account, Marrow holds risky actions for approval and keeps the audit trail.
 
-**Windows (plugins):** Native Windows is not supported for plugins yet; use WSL for plugins, or use `npx -y @getmarrow/install@latest activate` (`@getmarrow/install@0.1.88+`) for native Windows PowerShell (`.ps1`) and digest-verified Node hooks with zero WSL/bash required.
+**Windows:** Native Windows is not supported yet. Use WSL. (For native PowerShell `.ps1` and digest-verified Node hooks without WSL/bash, use `npx -y @getmarrow/install@latest activate` with `@getmarrow/install@0.1.88+`.)
 
 ## Install in Claude Code
 
