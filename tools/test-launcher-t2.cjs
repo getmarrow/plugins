@@ -34,7 +34,7 @@ const BASELINE_REF = process.env.T2_BASELINE_REF || '5c657b1c959846161a21b2c2dff
 const PREPIN_REF = 'ccbe0c329365e8903e8c2b9227e2c17050e512f9';
 // The fri-train tip that pinned MCP 3.9.105 (never published). T2-13 keeps it as a file anchor only: unpacked, compared, never installed.
 const OLD_REF = 'be64842b6120af91edc44854569124b38730614f';
-const PINNED_VERSION = '3.9.121'; // @getmarrow/mcp as pinned by this tree
+const PINNED_VERSION = '3.9.122'; // @getmarrow/mcp as pinned by this tree
 const PINNED_SDK_VERSION = '3.8.1'; // @getmarrow/sdk as pinned by this tree
 const PREPIN_SDK_VERSION = '3.7.67'; // @getmarrow/sdk as pinned by PREPIN_REF
 const BASELINE_VERSION = '3.9.106'; // @getmarrow/mcp as pinned by the baseline 5c657b1c (published)
@@ -106,7 +106,7 @@ const TEST_FILE_SHA256 = {
   'test/npm-env.cjs': '0896cdc9494afbdc5b8be86298c1c1cd426193b1f3dfa825f4fdbfcb30141566',
   'tools/bench-hooks.cjs': '3b7d63f58871145cc378c47abaf29940b74dc8ae78538cb766a07ab4ae1e47a5',
   'tools/pins-check-ci.cjs': '2f89935cfcd52f6cd166008051e2df616cb7fa277671c712eb191ad9833ed1d0',
-  'tools/test-agy-hook.cjs': '93dfbce40f5893e8928b61d60ed3a6be9e623f588347ec9943eb09290be318c5',
+  'tools/test-agy-hook.cjs': '402d5386289c45240b7abfa28d4e0c5366eb60d03f0c4a0b0e85ebde8dd44c29',
   'tools/test-cursor-first-install.cjs': 'd1251dba0875d04cbe5006e6400f2db168460cfa83e2399deb6fd378c6167ba0',
   'tools/test-launcher-lock.cjs': '85abd931645aa3ab65820f9851075dd03db88bc7cbffd7b938bf76da23a6a9e1',
   'tools/test-launcher-prune.cjs': 'ae37dfece6c0bd7114022d29664af35ac0e3a016bd0ded66db0661719ba9b3c3',
@@ -152,8 +152,8 @@ const UPDATE_FILES = ['plugins/marrow/.claude-plugin/icon.png', 'plugins/marrow/
 const WAVE3_FILE_SHA256 = {
   '.agents/plugins/marrow/hooks.json': '0319153cb6af3e4d4b38ab81abab382ef812043f23322a85d021bd8798a7f19a',
   '.agents/plugins/marrow/mcp_config.json': '949b8e3598b556fa45aa5cf7c92a48c941d9663d319bfc67b5d4e38cbbffbaea',
-  '.agents/plugins/marrow/plugin.json': '931ecdfe89a97924525fd8b464a2cba8bcbe68ade69f65ea80f84d1c90a6c538',
-  '.agents/plugins/marrow/scripts/agy-hook.cjs': 'af5bf35a99b014efec7fa2f12d6f6bbc66757c0b30ede00fc0a766ad0f4fb32e',
+  '.agents/plugins/marrow/plugin.json': 'bae7c4376dee7138a51b43bfc07310e67921b5b1e4d98fdbd72bca90feec7e1e',
+  '.agents/plugins/marrow/scripts/agy-hook.cjs': '0e356dcff887e5601c5bf629251b91e3fec2feb5b994f6c432741d54a298eb4e',
   '.agents/plugins/marrow/skills/marrow/SKILL.md': 'a05582de254eac0bab9fa8ec0e8ed0da1298a213486fdecc13bae54b7325e89f',
   '.agents/plugins/marrow/skills/update/SKILL.md': 'c2006f4fbb914eda1a3a8f8233d7c5a41216be4fbca671c0acd1ff23999e8fe9',
   '.github/workflows/plugin-checks.yml': 'c02fbdcafe2a828cae1161301983360c5c8f9fb1285ce604656d43fc98af45d5',
@@ -473,7 +473,7 @@ process.on('exit', () => { writeLog.call(fs, log, JSON.stringify(counts)); });
   const withHonestFallback = (n) => (n.text.split(FALLBACK_OLD).length === 2
     ? { text: n.text.replace(FALLBACK_OLD, FALLBACK_NEW), paths: n.paths.filter((p) => !p.endsWith('/client_update/latest_version')) }
     : n);
-  // MCP 3.9.116..3.9.121 refine the 17 primary tool schemas/descriptions in dist/tool-catalog.js (gateReceiptId, visibility,
+  // MCP 3.9.116..3.9.122 refine the 17 primary tool schemas/descriptions in dist/tool-catalog.js (gateReceiptId, visibility,
   // request_owner_link, audit bundle filters, check_approval_receipt_id, verbose, compact descriptions) while keeping the exact
   // same 17 primary tool names in the exact same order. Verify the baseline's 3.9.106 shape and exact 17 tool name list, then
   // project onto the manifest-verified pinned dist/tool-catalog.js primary list on the baseline side only (candidate is untouched).
@@ -507,8 +507,13 @@ process.on('exit', () => { writeLog.call(fs, log, JSON.stringify(counts)); });
   const WARN_ONLY_OLD = 'An advisory risk_gate.enforced:false is';
   const WARN_ONLY_NEW = 'A warn-only risk_gate (enforced:false) is';
   const withWarnOnlyWording = (n) => (n.text.split(WARN_ONLY_OLD).length === 2 ? { text: n.text.replace(WARN_ONLY_OLD, WARN_ONLY_NEW), paths: n.paths } : n);
+  // MCP 3.9.122 (marrow-mcp#98) updates the initialize instructions to name top-level runtime.gate_receipt_id (with runtime_authorization.id in verbose mode).
+  // The baseline's initialize instructions are changed by exactly this one phrase, and only when it occurs exactly once; the candidate side is never changed.
+  const GATE_RECEIPT_INSTR_OLD = 'keep runtime.runtime_authorization.id separate as gate_receipt_id.';
+  const GATE_RECEIPT_INSTR_NEW = 'keep top-level runtime.gate_receipt_id separate as gate_receipt_id (also under runtime_authorization.id in verbose mode).';
+  const withGateReceiptInstr = (n) => (n.text.split(GATE_RECEIPT_INSTR_OLD).length === 2 ? { text: n.text.replace(GATE_RECEIPT_INSTR_OLD, GATE_RECEIPT_INSTR_NEW), paths: n.paths } : n);
   const sameApartFromVersions = (baseline, candidate, baselineVersion = BASELINE_VERSION, candidateVersion = PINNED_VERSION) => {
-    const b = withWarnOnlyWording(withGateReceipt(withHonestFallback(normalizeVersions(withUpdateField(baseline.stdout), baselineVersion))));
+    const b = withGateReceiptInstr(withWarnOnlyWording(withGateReceipt(withHonestFallback(normalizeVersions(withUpdateField(baseline.stdout), baselineVersion)))));
     const c = normalizeVersions(candidate.stdout, candidateVersion);
     return baseline.status === candidate.status && baseline.stderr === candidate.stderr && b.text === c.text
       && b.paths.length > 0 && JSON.stringify(b.paths) === JSON.stringify(c.paths);
@@ -904,10 +909,10 @@ process.on('exit', () => { writeLog.call(fs, log, JSON.stringify(counts)); });
       const PINNED_CRASH_LINE = 767;
       const crashFramesOk = Boolean(baselinePlug) && distLine(baselinePlug, BASELINE_CRASH_LINE).includes(CRASH_STATEMENT) && distLine(plug, PINNED_CRASH_LINE).includes(CRASH_STATEMENT);
       // A crash prints a stack trace that names the plugin folder and the launcher's own frames (line numbers); only those and the pinned frame differ.
-      // The throw inside validateBaseUrl sits INDEX_SHIFT lines lower in the 3.9.120 dist/index.js than in the 3.9.106 one (same statement, measured below).
+      // The throw inside validateBaseUrl sits INDEX_SHIFT lines lower in the 3.9.122 dist/index.js than in the 3.9.106 one (same statement, measured below).
       // The baseline's dist/index.js frame lines are moved by exactly that shift; indexFramesOk reads the source line of every such frame in both dists and
       // requires the two lines to be equal text that names MARROW_BASE_URL, and at least one such frame. New regex: /dist\/index\.js:(\d+)/g, linear in the stderr length.
-      const INDEX_SHIFT = 8;
+      const INDEX_SHIFT = 9;
       const indexRefs = (t) => [...t.matchAll(/dist\/index\.js:(\d+)/g)].map((m) => Number(m[1]));
       const indexFramesOk = (t) => { const refs = indexRefs(t); return Boolean(baselinePlug) && refs.length > 0 && refs.every((n) => distLine(baselinePlug, n, 'index.js').includes('MARROW_BASE_URL') && distLine(baselinePlug, n, 'index.js') === distLine(plug, n + INDEX_SHIFT, 'index.js')); };
       const crashText = (t, line, shift = 0) => t.replace(/plugin-\d+/g, 'plugin-#').replace(/marrow-launch\.cjs:\d+:\d+/g, 'marrow-launch.cjs:#:#')
