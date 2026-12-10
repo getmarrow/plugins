@@ -15,8 +15,8 @@ const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 
-// Pinned fallback floor @getmarrow/mcp 3.9.121.
-const MCP_VERSION = '3.9.121';
+// Pinned fallback floor @getmarrow/mcp 3.9.122 (sha512-siMQrpV3T2CoKudocWhIjLfJOujQjDnuzjt+699M6nGYKAxzJGRQUsGIFX5HHX26r61nGkMSiaA5OzlWhwHwJg==).
+const MCP_VERSION = '3.9.122';
 const MCP_SPEC = `@getmarrow/mcp@${MCP_VERSION}`;
 const RUNTIME_SCHEMA = 'marrow-mcp-runtime.v2';
 const MIN_VERSION_FILE = '.min-version';

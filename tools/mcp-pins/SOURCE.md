@@ -1,18 +1,18 @@
 # Vendored MCP pins check
 
-`dist/codex-plugin-pins.js` is the `@getmarrow/mcp` 3.9.121 pack's own `package/dist/codex-plugin-pins.js`
-(getmarrow/marrow-mcp commit `450630610bc2f5ab7a45d6f360a1870492468590`, built from `src/codex-plugin-pins.ts`),
-which carries the SHA-256 pins for `marrow@0.1.4` and `marrow-advisory@0.1.4` (byte-identical to 3.9.120).
+`dist/codex-plugin-pins.js` is the `@getmarrow/mcp` 3.9.122 pack's own `package/dist/codex-plugin-pins.js`
+(getmarrow/marrow-mcp commit `7d4ca08b5611e2f38a04fade0b53f4172206d7cc`, built from `src/codex-plugin-pins.ts`),
+which carries the SHA-256 pins for `marrow@0.1.4` and `marrow-advisory@0.1.4` (byte-identical to 3.9.120 and 3.9.121).
 `scripts/codex-plugin-pins-check.cjs` is the check script of getmarrow/marrow-mcp commit
-`450630610bc2f5ab7a45d6f360a1870492468590` (byte-identical to commit `e3752f3baa511bb3071b73f521ba2b3bb526d0fd`).
+`7d4ca08b5611e2f38a04fade0b53f4172206d7cc` (byte-identical to commit `e3752f3baa511bb3071b73f521ba2b3bb526d0fd`).
 
 | Here | There |
 | --- | --- |
-| `scripts/codex-plugin-pins-check.cjs` | `scripts/codex-plugin-pins-check.cjs` (commit `45063061`) |
-| `dist/codex-plugin-pins.js` | `dist/codex-plugin-pins.js` (the 3.9.121 pack; commit `45063061`) |
+| `scripts/codex-plugin-pins-check.cjs` | `scripts/codex-plugin-pins-check.cjs` (commit `7d4ca08b`) |
+| `dist/codex-plugin-pins.js` | `dist/codex-plugin-pins.js` (the 3.9.122 pack; commit `7d4ca08b`) |
 
-The pack is `@getmarrow/mcp` 3.9.121, sha512 integrity
-`sha512-mrVk6FfF/uVN9iMoNKEeOm3zV9ugzC32Lwsq3fnRxcC3728ZTMj/1ODSHp99LI2IFqWjlg9p4TFGPGqmWGdoDw==`.
+The pack is `@getmarrow/mcp` 3.9.122, sha512 integrity
+`sha512-siMQrpV3T2CoKudocWhIjLfJOujQjDnuzjt+699M6nGYKAxzJGRQUsGIFX5HHX26r61nGkMSiaA5OzlWhwHwJg==`.
 
 `SHA256SUMS` holds their digests; `tools/pins-check-ci.cjs` checks them before it runs anything.
 

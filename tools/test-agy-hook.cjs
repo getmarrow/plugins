@@ -124,13 +124,13 @@ function runHook(c, args, { input = '', extraEnv = {} } = {}) {
 const exists = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
 
 try {
-  // 1. Reuses highest verified cached runtime (>= pinned 3.9.121) without spawning npx,
+  // 1. Reuses highest verified cached runtime (>= pinned 3.9.122) without spawning npx,
   //    advances .min-version (mode 0600), and prunes strictly older versions + stale leftovers
   //    while leaving symlinks, targets, and user files untouched.
   {
     const c = makeCase();
-    const older = createFakeRuntime(c.home, '3.9.120', 'process.stdout.write(JSON.stringify({ decision: "deny", reason: "old" }) + "\\n");\n');
-    const pinned = createFakeRuntime(c.home, '3.9.121', 'process.stdout.write(JSON.stringify({ decision: "deny", reason: "pinned" }) + "\\n");\n');
+    const older = createFakeRuntime(c.home, '3.9.121', 'process.stdout.write(JSON.stringify({ decision: "deny", reason: "old" }) + "\\n");\n');
+    const pinned = createFakeRuntime(c.home, '3.9.122', 'process.stdout.write(JSON.stringify({ decision: "deny", reason: "pinned" }) + "\\n");\n');
     const newer = createFakeRuntime(c.home, '3.9.123', `'use strict';
 const fs = require('fs');
 const raw = fs.readFileSync(0, 'utf8');
@@ -192,7 +192,7 @@ if (sub === 'antigravity-pre-action-hook') {
     );
   }
 
-  // 2. .min-version zero-rollback floor blocks fallback npx when higher than pinned 3.9.121.
+  // 2. .min-version zero-rollback floor blocks fallback npx when higher than pinned 3.9.122.
   {
     const c = makeCase();
     const marrowDir = path.join(c.home, '.marrow');
@@ -225,9 +225,9 @@ if (sub === 'antigravity-pre-action-hook') {
   // 3. Tampered cached runtime (hash mismatch) is never executed; falls back to next valid or npx (or fails closed if .min-version blocks fallback).
   {
     const c = makeCase();
-    const rt = createFakeRuntime(c.home, '3.9.122', 'process.stdout.write(JSON.stringify({ decision: "allow" }) + "\\n");\n');
+    const rt = createFakeRuntime(c.home, '3.9.123', 'process.stdout.write(JSON.stringify({ decision: "allow" }) + "\\n");\n');
     fs.appendFileSync(rt.binAbs, '\n// tampered\n');
-    fs.writeFileSync(path.join(rt.root, '.min-version'), '3.9.122\n', { mode: 0o600 });
+    fs.writeFileSync(path.join(rt.root, '.min-version'), '3.9.123\n', { mode: 0o600 });
 
     const input = JSON.stringify({ conversationId: 'c3', cwd: c.project, toolCall: { id: 't3', name: 'run_command', args: { CommandLine: 'ls' } } });
     const pre = runHook(c, ['pre-action'], { input });
@@ -265,9 +265,9 @@ if (sub === 'antigravity-pre-action-hook') {
     result(
       pre.status === 0 && preOut.decision === 'allow'
       && mcp.status === 0 && calls.length === 2
-      && calls[0].includes('--package=@getmarrow/mcp@3.9.121') && calls[0].includes('antigravity-pre-action-hook')
-      && calls[1].includes('--package=@getmarrow/mcp@3.9.121') && calls[1][calls[1].length - 1] === 'marrow-mcp',
-      'agy-hook: falls back safely to pinned @getmarrow/mcp@3.9.121 via npx when cached runtime is absent',
+      && calls[0].includes('--package=@getmarrow/mcp@3.9.122') && calls[0].includes('antigravity-pre-action-hook')
+      && calls[1].includes('--package=@getmarrow/mcp@3.9.122') && calls[1][calls[1].length - 1] === 'marrow-mcp',
+      'agy-hook: falls back safely to pinned @getmarrow/mcp@3.9.122 via npx when cached runtime is absent',
       `calls=${calls.length}`,
     );
   }
@@ -275,7 +275,7 @@ if (sub === 'antigravity-pre-action-hook') {
   // 6. Own-tool allowlist and neutral PreToolUse pass-through still hold.
   {
     const c = makeCase();
-    createFakeRuntime(c.home, '3.9.121', 'process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse" } }) + "\\n");\n');
+    createFakeRuntime(c.home, '3.9.122', 'process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse" } }) + "\\n");\n');
     const ownInput = JSON.stringify({ conversationId: 'c6', cwd: c.project, toolCall: { id: 't6a', name: 'call_mcp_tool', args: { ServerName: 'marrow', ToolName: 'marrow_agent_runtime', Arguments: {} } } });
     const ownRes = runHook(c, ['pre-action'], { input: ownInput });
     const neutralInput = JSON.stringify({ conversationId: 'c6', cwd: c.project, toolCall: { id: 't6b', name: 'run_command', args: { CommandLine: 'git status' } } });
