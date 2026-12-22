@@ -824,7 +824,7 @@ check('hooks.json constants in the script equal the shipped hooks.json PreToolUs
 
 // The Cursor launcher (byte-identical to the Claude Code launcher).
 const WIN_LAUNCHER = 'plugins/marrow-cursor/scripts/marrow-launch.cjs';
-const WIN_LAUNCHER_SHA256 = '50ca76e86ef4c834201132d095f01666e3166dcc58fb1f5a1eedfb47acc1fd63';
+const WIN_LAUNCHER_SHA256 = '8118dd602879621cbc2326595f6ef96bd9609554819e67052e4bc1b934c98fed';
 // The Cursor files expected to differ from MASTER_SHA.
 const CURSOR_REPIN_FILES = [
   'plugins/marrow-cursor/.cursor-plugin/plugin.json',

@@ -103,15 +103,15 @@ const TEST_FILE_SHA256 = {
   'test/fixtures/isolation-probe.cjs': 'aebbe483d52d3023ee487b126bdb9530a07c3e85f6d4c0415182dbc88c6367f2',
   'test/isolate.cjs': '3ee00aa907cbb7f220ba2a73b8cc9952349877e0d31e501f8bc9e5349aead06c',
   'test/net-guard.cjs': 'c4875368e56c853c0148fc62368b04e05de60e9be616c02f011b3bb27c7aac11',
-  'test/npm-env.cjs': '0896cdc9494afbdc5b8be86298c1c1cd426193b1f3dfa825f4fdbfcb30141566',
+  'test/npm-env.cjs': 'fee59b2b7b6944c211a457d13b57d5fc430f5a66b4085a6b9d0f3ddfe2b9fe5f',
   'tools/bench-hooks.cjs': '3b7d63f58871145cc378c47abaf29940b74dc8ae78538cb766a07ab4ae1e47a5',
   'tools/pins-check-ci.cjs': '2f89935cfcd52f6cd166008051e2df616cb7fa277671c712eb191ad9833ed1d0',
-  'tools/test-agy-hook.cjs': '402d5386289c45240b7abfa28d4e0c5366eb60d03f0c4a0b0e85ebde8dd44c29',
+  'tools/test-agy-hook.cjs': '011f07145edd7d6933294cbcdf38cbdbc5f33f98ed239421424ea812c4896d4d',
   'tools/test-cursor-first-install.cjs': 'd1251dba0875d04cbe5006e6400f2db168460cfa83e2399deb6fd378c6167ba0',
   'tools/test-launcher-lock.cjs': '85abd931645aa3ab65820f9851075dd03db88bc7cbffd7b938bf76da23a6a9e1',
   'tools/test-launcher-prune.cjs': 'ae37dfece6c0bd7114022d29664af35ac0e3a016bd0ded66db0661719ba9b3c3',
   'tools/test-launcher.cjs': '8f8e1270ae77035cecf152a375e21fbf84637578598a90eddfb367ac50e4914c',
-  'tools/test-session-check.cjs': '3d5e4eb3a9e6c811d50d25a5cc1f1d11dbbf7cb231e50649ff617aa1a72c2846',
+  'tools/test-session-check.cjs': 'af3a3e3c5f10ad524de65396b3fd8b07e595a82e8cf3adc1ecb3be9fb73d9e1f',
 };
 // The two files of the pub-fix ride (0de66126): SECURITY.md and the CODEOWNERS file. T2-13 is a closed set, so they are named and pinned to
 // their sha256 the same way; no other name is added for them.
@@ -151,14 +151,18 @@ const UPDATE_FILES = ['plugins/marrow/.claude-plugin/icon.png', 'plugins/marrow/
 // Wave 3 non-pin additions: Antigravity CLI plugin, Cursor update skill, expanded CI workflow and codex-check updates.
 const WAVE3_FILE_SHA256 = {
   '.agents/plugins/marrow/hooks.json': '0319153cb6af3e4d4b38ab81abab382ef812043f23322a85d021bd8798a7f19a',
-  '.agents/plugins/marrow/mcp_config.json': '949b8e3598b556fa45aa5cf7c92a48c941d9663d319bfc67b5d4e38cbbffbaea',
+  '.agents/plugins/marrow/mcp_config.json': '0792c0394d5fc65f272832819cae4b9f9290fb06ebd441111d5962b4455315dc',
+  '.agents/plugins/marrow/package-lock.json': 'a53fc643f5b4a91fa1c1943c79380596b2ef6c99cd97b82b137decf50921fd0e',
+  '.agents/plugins/marrow/package.json': 'f61e819f7e8e084acaf9b9f48f85eb03fde3e3b9964bb7b660e355d53d8c34d1',
   '.agents/plugins/marrow/plugin.json': 'bae7c4376dee7138a51b43bfc07310e67921b5b1e4d98fdbd72bca90feec7e1e',
-  '.agents/plugins/marrow/scripts/agy-hook.cjs': '0e356dcff887e5601c5bf629251b91e3fec2feb5b994f6c432741d54a298eb4e',
+  '.agents/plugins/marrow/scripts/agy-hook.cjs': 'eea77c15bdf2838f93b931def3a991b034146809eb6037eedd30032091702f0a',
+  '.agents/plugins/marrow/scripts/marrow-launch.cjs': '37b040472575f19d2ccace005f7c91b1aa125f0064ef0865dea7a94078ed8882',
+  '.agents/plugins/marrow/scripts/mcp-manifest.json': '58d955d929234fa03e25d38b3ddc039e0ee9645a3fa149116ed4f0c534aa1389',
   '.agents/plugins/marrow/skills/marrow/SKILL.md': 'a05582de254eac0bab9fa8ec0e8ed0da1298a213486fdecc13bae54b7325e89f',
   '.agents/plugins/marrow/skills/update/SKILL.md': 'c2006f4fbb914eda1a3a8f8233d7c5a41216be4fbca671c0acd1ff23999e8fe9',
   '.github/workflows/plugin-checks.yml': 'c02fbdcafe2a828cae1161301983360c5c8f9fb1285ce604656d43fc98af45d5',
   'plugins/marrow-cursor/skills/update/SKILL.md': '9f983e1bc844d6cc893c275eae2b4bde1e209540061a9416a4c7eaf9538f315c',
-  'tools/codex-check.cjs': '4e0f8cedb22cb4c82610dd454fab5a4c0d196eb641575bb703da86156dee9e08',
+  'tools/codex-check.cjs': '710842b6a40a983fd34af34d35e92377a55cc14062eaa15f5ef27fe9da932c60',
 };
 const WAVE3_FILES = Object.keys(WAVE3_FILE_SHA256).sort();
 // The files the Codex 0.1.4 repin moved in the two Codex plugins (MCP 3.9.119 and SDK 3.8.1).
@@ -184,7 +188,7 @@ const CODEX_FILE_SHA256 = {
   'codex/marrow-advisory/.codex-plugin/plugin.json': '96b3c69dd66b2b9dd266fa25853b76b40b6a5b42abf744757be0fdaeedacc47e',
   'codex/marrow-advisory/package-lock.json': '685506a4b478749fa5d8480a178899634405b756f3f2ee4bcc257d477be04a13',
   'codex/marrow-advisory/package.json': 'e3667df20ba5fb8fdccebdd967ea0f986484d2de5ddec1ef405ff0a53e44371f',
-  'codex/marrow-advisory/scripts/marrow-launch.cjs': 'feb255f71e7f5dc4d510790c68f06104ee0d5c4f0818669a11784fbe1abf9d66',
+  'codex/marrow-advisory/scripts/marrow-launch.cjs': '16af48afb1ad7061f60b1713b2ace23e0641fcafe8becd3e2f9da54af59ef52e',
   'codex/marrow-advisory/scripts/mcp-manifest.json': '4f17b04555d5d7bb9570ec9df59c3f7cff7487f6daec92c082f69917cb35a6b8',
   'codex/marrow-advisory/skills/marrow/SKILL.md': '4141596234eb19004d24ef051cacc5653f82ff987cb76619d6f6727de9a9cfcf',
   'codex/marrow-advisory/skills/marrow/references/hosts.md': 'd0f533ec94cc64c4e0a773f454e3ff73378f4127a56824be80dfea60bd21aed7',
@@ -192,7 +196,7 @@ const CODEX_FILE_SHA256 = {
   'codex/marrow/.codex-plugin/plugin.json': '147986d5ed9faf86afd72f6837f50f54d6c84b182061d8eff63fe02db4903955',
   'codex/marrow/package-lock.json': '9a8db33d3890b8cee287f5e272670abac7c1aae40516a7cd8c67dbec8a13e64b',
   'codex/marrow/package.json': 'aa2b93ceb5266e2db2ab657a00bf3058469224bb9867aec47a4615d355169fc6',
-  'codex/marrow/scripts/marrow-launch.cjs': 'feb255f71e7f5dc4d510790c68f06104ee0d5c4f0818669a11784fbe1abf9d66',
+  'codex/marrow/scripts/marrow-launch.cjs': '16af48afb1ad7061f60b1713b2ace23e0641fcafe8becd3e2f9da54af59ef52e',
   'codex/marrow/scripts/mcp-manifest.json': '4f17b04555d5d7bb9570ec9df59c3f7cff7487f6daec92c082f69917cb35a6b8',
   'codex/marrow/skills/marrow/SKILL.md': '4141596234eb19004d24ef051cacc5653f82ff987cb76619d6f6727de9a9cfcf',
   'codex/marrow/skills/marrow/references/hosts.md': 'd0f533ec94cc64c4e0a773f454e3ff73378f4127a56824be80dfea60bd21aed7',
@@ -554,7 +558,7 @@ process.on('exit', () => { writeLog.call(fs, log, JSON.stringify(counts)); });
       // keepsArgv (T2-7 only): the row's own preload refuses every net, dns, http and child_process use, which is stricter than the shared
       // loopback guard and must see a process that loads none of those modules; the shared guard loads dns and dgram to patch them, so it is left out here.
       const sessionEnv = envFor(pluginDir, home, extra);
-      if (keepsArgv) sessionEnv.NODE_OPTIONS = String(sessionEnv.NODE_OPTIONS || '').split(' ').filter((word) => word !== `--require=${netGuard.GUARD_PATH}`).join(' ');
+      if (keepsArgv) sessionEnv.NODE_OPTIONS = String(sessionEnv.NODE_OPTIONS || '').split(' ').filter((word) => word !== `--require=${netGuard.GUARD_PATH}` && word !== `--require=${npmEnvironment.PRELOAD_PATH}`).join(' ');
       const child = spawn(process.execPath, [path.join(pluginDir, 'scripts', 'marrow-launch.cjs'), 'mcp'], {
         cwd: path.join(home, 'project'), env: sessionEnv, stdio: ['pipe', 'pipe', 'pipe'],
         ...(keepsArgv ? { isolationKeepsArgv: true } : {}),

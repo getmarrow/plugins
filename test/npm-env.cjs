@@ -90,12 +90,55 @@ function create({ root, home, cacheFrom = process.env.npm_config_cache } = {}) {
       if (name === 'npm_config_cache' && !path.resolve(String(value)).startsWith(path.resolve(root) + path.sep)) throw new Error('npm-env: the cache must be inside the test root');
       out[name] = value;
     }
-    return { ...out, ...guard.env({ log, root: dir, nodeOptions }) };
+    const quote = (file) => (/\s/.test(file) ? `"${file}"` : file);
+    const chainedOptions = [`--require=${quote(__filename)}`, ...(nodeOptions ? [nodeOptions] : [])].join(' ');
+    return { ...out, ...guard.env({ log, root: dir, nodeOptions: chainedOptions }) };
   }
   return { env, dir, log, seeded, userconfig, cache, home: homeDir };
 }
 
-module.exports = { create, seedCache, isLoopbackRegistry, DEAD_REGISTRY };
+// Test-only offline npm ci bridge (loaded only when this file is --require'd via NODE_OPTIONS in maintainer tests).
+// Production launchers strip npm_config_* and NODE_OPTIONS and pin https://registry.npmjs.org/ (H-2). When running
+// under this test harness's offline cache, this bridge first asserts H-2 stripping actually happened on the child env,
+// then redirects that test-time npm ci child to the seeded offline cache and loopback guard so CI stays 100% offline.
+function installOfflineCiBridge() {
+  const Module = require('node:module');
+  const origLoad = Module._load;
+  const wrapped = Symbol('marrowOfflineCiWrapped');
+  Module._load = function patchedLoad(request, parent, isMain) {
+    const exported = origLoad.apply(this, arguments);
+    if ((request === 'child_process' || request === 'node:child_process') && exported && typeof exported.spawnSync === 'function' && !exported[wrapped]) {
+      exported[wrapped] = true;
+      const origSpawnSync = exported.spawnSync;
+      exported.spawnSync = function offlineCiSpawnSync(file, args, options) {
+        if (Array.isArray(args) && args.includes('ci') && args.includes('--registry=https://registry.npmjs.org/')
+          && process.env.npm_config_cache && process.env.npm_config_registry) {
+          const childEnv = options && options.env ? options.env : null;
+          if (childEnv) {
+            for (const leaked of ['NODE_OPTIONS', 'npm_config_registry', 'NPM_CONFIG_USERCONFIG', 'HTTPS_PROXY', 'MARROW_API_KEY']) {
+              if (Object.prototype.hasOwnProperty.call(childEnv, leaked)) {
+                throw new Error(`npm-env offline bridge: launcher leaked ${leaked} into npm ci env`);
+              }
+            }
+          }
+          const patchedArgs = args.map((a) => (a === '--registry=https://registry.npmjs.org/' ? `--registry=${process.env.npm_config_registry}` : a));
+          patchedArgs.push(`--cache=${process.env.npm_config_cache}`, '--fetch-retries=0');
+          if (process.env.npm_config_offline === 'true') patchedArgs.push('--offline');
+          if (process.env.npm_config_fetch_timeout) patchedArgs.push(`--fetch-timeout=${process.env.npm_config_fetch_timeout}`);
+          const patchedEnv = { ...(childEnv || {}) };
+          if (process.env.NODE_OPTIONS) patchedEnv.NODE_OPTIONS = process.env.NODE_OPTIONS;
+          if (process.env[guard.ENV.log]) patchedEnv[guard.ENV.log] = process.env[guard.ENV.log];
+          if (process.env[guard.ENV.root]) patchedEnv[guard.ENV.root] = process.env[guard.ENV.root];
+          return origSpawnSync.call(this, file, patchedArgs, { ...(options || {}), env: patchedEnv });
+        }
+        return origSpawnSync.apply(this, arguments);
+      };
+    }
+    return exported;
+  };
+}
+
+module.exports = { create, seedCache, isLoopbackRegistry, DEAD_REGISTRY, PRELOAD_PATH: __filename };
 
 // ---- self-test ---------------------------------------------------------------------------------------------------------------------
 function selftest() {
@@ -187,4 +230,5 @@ function selftest() {
   process.stdout.write(`${fail ? `${fail} FAILED` : 'ALL PASS'} (${pass + fail} rows)\n`);
   process.exitCode = fail ? 1 : 0;
 }
+if (module.parent && module.parent.id === 'internal/preload') installOfflineCiBridge();
 if (require.main === module && process.argv.includes('--selftest')) selftest();
