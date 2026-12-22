@@ -162,6 +162,8 @@ function npmCommand() {
 
 const NPM_STRIP_EXACT = new Set([
   'node_options',
+  'node_path',
+  'node_auth_token',
   'http_proxy',
   'https_proxy',
   'all_proxy',

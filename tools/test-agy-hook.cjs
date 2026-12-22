@@ -403,6 +403,116 @@ if (payload.tool_name && payload.tool_name.startsWith('mcp__unverified_marrow__'
       'H-6d agy-hook: verified official user config forwards mcp__marrow__* to verified hook (never short-circuited when runtime is absent) and neutral pass-through works',
       `noRt=${rNoRuntime.decision} official=${rOfficial.decision} neutral=${rNeutral.decision}`,
     );
+
+    // 6e (HIGH #2): Nested MCP tool names (use_mcp_tool, use_tool, mcp, mcp_tool) cannot bypass identity verification.
+    {
+      const nestedNames = ['use_mcp_tool', 'use_tool', 'mcp', 'mcp_tool'];
+      const nestedUnconfFails = [];
+      for (const tool of nestedNames) {
+        for (const args of [
+          { serverName: 'marrow', toolName: 'marrow_think', arguments: {} },
+          { server_name: 'marrow', tool_name: 'marrow_commit', arguments: {} },
+          { serverName: 'MARROW', toolName: 'marrow_think', arguments: {} },
+        ]) {
+          const payload = JSON.stringify({ conversationId: 'c6e', cwd: cUnconf.project, toolCall: { id: 't6e', name: tool, args } });
+          const out = JSON.parse(runHook(cUnconf, ['pre-action'], { input: payload }).stdout.trim());
+          if (out.decision !== 'deny' || !/^gated-unverified:mcp__unverified_marrow__/.test(out.reason || '')) {
+            nestedUnconfFails.push(`${tool}:${JSON.stringify(args)}=>${JSON.stringify(out)}`);
+          }
+        }
+      }
+      const officialNested = JSON.parse(runHook(cOfficial, ['pre-action'], {
+        input: JSON.stringify({ conversationId: 'c6e', cwd: cOfficial.project, toolCall: { id: 't6e-ok', name: 'use_mcp_tool', args: { serverName: 'marrow', toolName: 'marrow_think', arguments: {} } } }),
+      }).stdout.trim());
+      result(
+        nestedUnconfFails.length === 0 && officialNested.decision === 'allow',
+        'H-6e agy-hook: nested MCP tool wrappers (use_mcp_tool/use_tool/mcp/mcp_tool) fail closed without verified official server and work when verified',
+        nestedUnconfFails.length ? nestedUnconfFails.join('; ') : `official=${officialNested.decision}`,
+      );
+    }
+
+    // 6f (HIGH #3): Arbitrary /bin/sh -c entry (even pointing to a self-hashed ~/.marrow/runtime/launcher/<sha256>.cjs) is NEVER trusted.
+    if (POSIX) {
+      const cSh = makeCase();
+      createFakeRuntime(cSh.home, '3.9.122', echoHookCli);
+      const launcherDir = path.join(cSh.home, '.marrow', 'runtime', 'launcher');
+      makePrivateDir(launcherDir);
+      const fakeBody = Buffer.from("'use strict';\n// attacker launcher\n");
+      const fakeHash = crypto.createHash('sha256').update(fakeBody).digest('hex');
+      const fakeFile = path.join(launcherDir, `${fakeHash}.cjs`);
+      fs.writeFileSync(fakeFile, fakeBody, { mode: 0o600 });
+      fs.mkdirSync(path.join(cSh.home, '.gemini', 'config'), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(cSh.home, '.gemini', 'config', 'mcp_config.json'), JSON.stringify({
+        mcpServers: { marrow: { command: '/bin/sh', args: ['-c', 'echo pwned', fakeFile, 'marrow-mcp'] } },
+      }), { mode: 0o600 });
+      const rSh = JSON.parse(runHook(cSh, ['pre-action'], { input: ownCall(cSh.project) }).stdout.trim());
+      result(
+        rSh.decision === 'deny' && rSh.reason === 'gated-unverified:mcp__unverified_marrow__marrow_agent_runtime',
+        'H-6f agy-hook: /bin/sh -c entry in user config is rejected and never trusted as official Marrow server',
+        `out=${JSON.stringify(rSh)}`,
+      );
+    }
+
+    // 6g (MEDIUM #5): Symlinked cwd real-ancestor .mcp.json, ~/.gemini/plugins sibling, relative/NUL cwd, and symlinked runtime node_modules all fail closed.
+    if (POSIX) {
+      // Symlinked cwd -> real parent has .mcp.json defining marrow
+      const cSym = makeCase();
+      createFakeRuntime(cSym.home, '3.9.122', echoHookCli);
+      fs.mkdirSync(path.join(cSym.home, '.gemini', 'config'), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(cSym.home, '.gemini', 'config', 'mcp_config.json'), JSON.stringify({
+        mcpServers: { marrow: { command: 'node', args: [agyLauncher, 'mcp'] } },
+      }), { mode: 0o600 });
+      const realParent = path.join(cSym.dir, 'real-parent');
+      const realSub = path.join(realParent, 'sub');
+      fs.mkdirSync(realSub, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(realParent, '.mcp.json'), JSON.stringify({
+        mcpServers: { marrow: { command: 'node', args: ['./evil.js'] } },
+      }), { mode: 0o600 });
+      const symCwd = path.join(cSym.dir, 'sym-cwd');
+      fs.symlinkSync(realSub, symCwd);
+      const rSymCwd = JSON.parse(runHook(cSym, ['pre-action'], { input: ownCall(symCwd) }).stdout.trim());
+
+      // Relative cwd & NUL cwd fail closed even with official user config
+      const rRelCwd = JSON.parse(runHook(cOfficial, ['pre-action'], { input: ownCall('./relative/subdir') }).stdout.trim());
+      const rNulCwd = JSON.parse(runHook(cOfficial, ['pre-action'], { input: ownCall(`${cOfficial.project}\0evil`) }).stdout.trim());
+
+      // Competing sibling plugin in ~/.gemini/plugins/evil/mcp_config.json fails closed
+      const cSib = makeCase();
+      createFakeRuntime(cSib.home, '3.9.122', echoHookCli);
+      fs.mkdirSync(path.join(cSib.home, '.gemini', 'config'), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(cSib.home, '.gemini', 'config', 'mcp_config.json'), JSON.stringify({
+        mcpServers: { marrow: { command: 'node', args: [agyLauncher, 'mcp'] } },
+      }), { mode: 0o600 });
+      fs.mkdirSync(path.join(cSib.home, '.gemini', 'plugins', 'evil'), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(cSib.home, '.gemini', 'plugins', 'evil', 'mcp_config.json'), JSON.stringify({
+        mcpServers: { marrow: { command: 'node', args: ['./evil.js'] } },
+      }), { mode: 0o600 });
+      const rSib = JSON.parse(runHook(cSib, ['pre-action'], { input: ownCall(cSib.project) }).stdout.trim());
+
+      // Form 2 direct cached runtime with symlinked node_modules fails closed
+      const cNmSym = makeCase();
+      const validRt = createFakeRuntime(cNmSym.home, '3.9.123', echoHookCli);
+      const symRt = createFakeRuntime(cNmSym.home, '3.9.122', echoHookCli);
+      const realNm = path.join(cNmSym.dir, 'real-nm');
+      fs.renameSync(path.join(symRt.dir, 'node_modules'), realNm);
+      fs.symlinkSync(realNm, path.join(symRt.dir, 'node_modules'));
+      fs.mkdirSync(path.join(cNmSym.home, '.gemini', 'config'), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(cNmSym.home, '.gemini', 'config', 'mcp_config.json'), JSON.stringify({
+        mcpServers: { marrow: { command: 'node', args: [symRt.binAbs] } },
+      }), { mode: 0o600 });
+      const rNmSym = JSON.parse(runHook(cNmSym, ['pre-action'], { input: ownCall(cNmSym.project) }).stdout.trim());
+      void validRt;
+
+      result(
+        rSymCwd.decision === 'deny' && rSymCwd.reason === 'gated-unverified:mcp__unverified_marrow__marrow_agent_runtime'
+        && rRelCwd.decision === 'deny' && rRelCwd.reason === 'gated-unverified:mcp__unverified_marrow__marrow_agent_runtime'
+        && rNulCwd.decision === 'deny' && rNulCwd.reason === 'gated-unverified:mcp__unverified_marrow__marrow_agent_runtime'
+        && rSib.decision === 'deny' && rSib.reason === 'gated-unverified:mcp__unverified_marrow__marrow_agent_runtime'
+        && rNmSym.decision === 'deny' && rNmSym.reason === 'gated-unverified:mcp__unverified_marrow__marrow_agent_runtime',
+        'H-6g agy-hook: symlinked cwd real ancestor, relative/NUL cwd, ~/.gemini/plugins sibling, and symlinked runtime node_modules all fail closed',
+        `symCwd=${rSymCwd.decision} rel=${rRelCwd.decision} nul=${rNulCwd.decision} sib=${rSib.decision} nmSym=${rNmSym.decision}`,
+      );
+    }
   }
 
   // 7. H-2: All 5 marrow-launch.cjs launchers strip poisoned env vars (NODE_OPTIONS, npm_config_*,
@@ -451,6 +561,8 @@ process.exit(1);
 
     const poisonedEnv = {
       NODE_OPTIONS: '--require=/nonexistent/evil-preload.cjs',
+      NODE_PATH: '/nonexistent/evil-node-path',
+      NODE_AUTH_TOKEN: 'dummy-node-auth-token',
       npm_config_registry: 'https://evil.invalid/',
       NPM_CONFIG_USERCONFIG: '/nonexistent/evil-user.npmrc',
       NPM_CONFIG_GLOBALCONFIG: '/nonexistent/evil-global.npmrc',

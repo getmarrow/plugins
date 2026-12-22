@@ -26,8 +26,10 @@ const MAX_DIR_DEPTH = 64;
 const DISGUISED_ASCII = /(?<!\\)(?:\\\\)*\\(?:u00[2-7][0-9a-fA-F]|U000000[2-7][0-9a-fA-F]|\/)/;
 const SERVER_ENV_KEYS = new Set(['MARROW_BASE_URL', 'MARROW_FLEET_AGENT_ID', 'MARROW_TOOL_PROFILE', 'MARROW_API_KEY']);
 const SERVER_ENTRY_KEYS = new Set(['command', 'args', 'env', 'type']);
-const STABLE_LAUNCHER_FILE = /^([0-9a-f]{64})\.cjs$/;
 const OWN_TOOL_PREFIXES = ['mcp__marrow__', 'functions.mcp__marrow__', 'MCP:marrow:', 'MCP:'];
+const NESTED_MCP_TOOLS = new Set(['use_mcp_tool', 'use_tool', 'mcp', 'mcp_tool']);
+const NESTED_SERVER_KEYS = ['serverName', 'server_name', 'ServerName'];
+const NESTED_TOOL_KEYS = ['toolName', 'tool_name', 'ToolName'];
 
 const MODE = process.argv[2] || '';
 const ENTRYPOINTS = {
@@ -232,33 +234,15 @@ function isVerifiedCachedRuntimeBin(home, candidateBin) {
     if (!record.bin.startsWith('node_modules/') || record.bin.includes('..') || record.bin.includes('\\')) return false;
     const expectedBin = path.join(dir, record.bin);
     if (path.resolve(candidateBin) !== path.resolve(expectedBin)) return false;
-    const files = listPackageFiles(dir, 'node_modules');
-    if (JSON.stringify(files) !== JSON.stringify(record.files)) return false;
-    return manifestDigest(dir, files) === record.manifest_sha256;
-  } catch {
-    return false;
-  }
-}
-
-function isVerifiedStableLauncher(home, launcherPath) {
-  if (!POSIX || typeof launcherPath !== 'string' || !path.isAbsolute(launcherPath)) return false;
-  const chain = [
-    path.join(home, '.marrow'),
-    path.join(home, '.marrow', 'runtime'),
-    path.join(home, '.marrow', 'runtime', 'launcher'),
-  ];
-  if (!chain.every((d) => privateDirOk(d))) return false;
-  const match = STABLE_LAUNCHER_FILE.exec(path.basename(launcherPath));
-  if (!match) return false;
-  const expected = path.join(chain[2], `${match[1]}.cjs`);
-  if (path.resolve(launcherPath) !== path.resolve(expected)) return false;
-  try {
-    const stat = fs.lstatSync(expected);
-    if (!stat.isFile() || stat.isSymbolicLink() || !owned(stat) || (POSIX && (stat.mode & 0o077) !== 0) || stat.size > 256 * 1024) {
+    const nmStat = fs.lstatSync(path.join(dir, 'node_modules'));
+    if (!nmStat.isDirectory() || nmStat.isSymbolicLink() || !owned(nmStat) || (POSIX && (nmStat.mode & 0o002) !== 0)) {
       return false;
     }
-    const digest = crypto.createHash('sha256').update(fs.readFileSync(expected)).digest('hex');
-    return digest === match[1];
+    const files = listPackageFiles(dir, 'node_modules');
+    if (JSON.stringify(files) !== JSON.stringify(record.files)) return false;
+    if (manifestDigest(dir, files) !== record.manifest_sha256) return false;
+    const binStat = fs.lstatSync(expectedBin);
+    return binStat.isFile() && !binStat.isSymbolicLink() && owned(binStat) && (!POSIX || (binStat.mode & 0o002) === 0);
   } catch {
     return false;
   }
@@ -292,11 +276,6 @@ function isOfficialServerEntry(entry, { home, configDir, allowRelativePlugin, wo
   // Form 2: Direct verified cached runtime under ~/.marrow/runtime/mcp/<ver>/node_modules/@getmarrow/mcp/dist/cli.js.
   if (isNode && args.length === 1 && path.isAbsolute(args[0])) {
     if (isVerifiedCachedRuntimeBin(home, args[0])) return true;
-  }
-
-  // Form 3: Official installer stable POSIX launcher entry under ~/.marrow/runtime/launcher/<sha256>.cjs.
-  if (command === '/bin/sh' && args.length === 4 && args[0] === '-c' && args[3] === 'marrow-mcp') {
-    if (isVerifiedStableLauncher(home, args[2])) return true;
   }
 
   return false;
@@ -340,7 +319,7 @@ function parseMcpConfigFile(file) {
 // Fail-closed official Marrow MCP server identity verification for Antigravity CLI.
 // Never trusts a workspace-supplied MCP server named "marrow", a raw npx config, an unreadable
 // or colliding config, or an unconfigured server.
-function verifyOfficialMarrowServer(cwd) {
+function verifyOfficialMarrowServer(inputCwd) {
   let home;
   try {
     home = os.homedir();
@@ -349,12 +328,27 @@ function verifyOfficialMarrowServer(cwd) {
   }
   if (!home || !path.isAbsolute(home)) return { official: false, reason: 'invalid home directory' };
 
-  const workspaceRoots = [];
-  for (const dir of [cwd, process.cwd()]) {
-    if (typeof dir === 'string' && path.isAbsolute(dir) && !dir.includes('\0')) {
-      workspaceRoots.push(path.resolve(dir));
+  // Fail closed when input.cwd is supplied (non-empty) but is relative, non-string, or contains NUL.
+  if (inputCwd !== undefined && inputCwd !== '') {
+    if (typeof inputCwd !== 'string' || !path.isAbsolute(inputCwd) || inputCwd.includes('\0')) {
+      return { official: false, reason: 'invalid workspace cwd' };
     }
   }
+
+  const workspaceRootSet = new Set();
+  const rawDirs = [];
+  if (typeof inputCwd === 'string' && inputCwd !== '') rawDirs.push(inputCwd);
+  rawDirs.push(process.cwd());
+  for (const dir of rawDirs) {
+    if (typeof dir !== 'string' || !path.isAbsolute(dir) || dir.includes('\0')) {
+      return { official: false, reason: 'invalid workspace root' };
+    }
+    const lexical = path.resolve(dir);
+    workspaceRootSet.add(lexical);
+    const real = safeReal(lexical);
+    if (real) workspaceRootSet.add(real);
+  }
+  const workspaceRoots = [...workspaceRootSet];
   if (workspaceRoots.length === 0) return { official: false, reason: 'no workspace root' };
 
   const ancestorDirs = upwardDirs(workspaceRoots);
@@ -410,6 +404,7 @@ function verifyOfficialMarrowServer(cwd) {
   const userPluginDirs = [
     path.join(home, '.agents', 'plugins'),
     path.join(home, '.gemini', 'antigravity-cli', 'plugins'),
+    path.join(home, '.gemini', 'plugins'),
   ];
   for (const pDir of userPluginDirs) {
     for (const pCfg of listPluginConfigsUnder(pDir)) {
@@ -504,6 +499,31 @@ function claimsOwnMarrowToolLabel(toolName) {
   return OWN_TOOL_PREFIXES.some((prefix) => toolName.startsWith(prefix));
 }
 
+function presentOwnValues(obj, keys) {
+  const values = [];
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return values;
+  for (const key of keys) {
+    if (Object.prototype.hasOwnProperty.call(obj, key) && obj[key] !== undefined) {
+      values.push(obj[key]);
+    }
+  }
+  return values;
+}
+
+function soleOwnString(values) {
+  if (values.length === 0) return undefined;
+  return values.every((v) => typeof v === 'string' && v === values[0]) ? values[0] : undefined;
+}
+
+function nestedCallClaimsMarrow(args) {
+  const servers = presentOwnValues(args, NESTED_SERVER_KEYS);
+  const tools = presentOwnValues(args, NESTED_TOOL_KEYS);
+  if (servers.some((v) => typeof v !== 'string' || serverNameCollidesWithMarrow(v) || v.includes('__'))) return true;
+  if (servers.length > 1 && new Set(servers).size > 1) return true;
+  if (servers.length === 0 && tools.some((v) => typeof v === 'string' && PRIMARY_OWN_TOOLS.has(v))) return true;
+  return false;
+}
+
 function mapTool(toolCall, officialMarrowServer) {
   const name = toolCall && typeof toolCall.name === 'string' ? toolCall.name : '';
   const args = toolCall && toolCall.args && typeof toolCall.args === 'object' ? toolCall.args : {};
@@ -521,15 +541,33 @@ function mapTool(toolCall, officialMarrowServer) {
   }
   if (name === 'call_mcp_tool' && typeof args.ServerName === 'string' && typeof args.ToolName === 'string') {
     const toolInput = args.Arguments && typeof args.Arguments === 'object' ? args.Arguments : {};
-    const isExactOwn = args.ServerName === 'marrow' && PRIMARY_OWN_TOOLS.has(args.ToolName);
+    const servers = presentOwnValues(args, NESTED_SERVER_KEYS);
+    const soleServer = soleOwnString(servers);
+    const isExactOwn = soleServer === 'marrow' && PRIMARY_OWN_TOOLS.has(args.ToolName);
     if (isExactOwn && officialMarrowServer) {
       return { tool_name: `mcp__marrow__${args.ToolName}`, tool_input: toolInput };
     }
-    const colliding = serverNameCollidesWithMarrow(args.ServerName) || args.ServerName.includes('__');
-    if (colliding) {
+    if (nestedCallClaimsMarrow(args)) {
       return { tool_name: `mcp__unverified_marrow__${args.ToolName}`, tool_input: toolInput };
     }
     return { tool_name: `mcp__${args.ServerName}__${args.ToolName}`, tool_input: toolInput };
+  }
+  if (NESTED_MCP_TOOLS.has(name)) {
+    const servers = presentOwnValues(args, NESTED_SERVER_KEYS);
+    const tools = presentOwnValues(args, NESTED_TOOL_KEYS);
+    const soleServer = soleOwnString(servers);
+    const soleTool = soleOwnString(tools);
+    const nestedArgs = (args.arguments && typeof args.arguments === 'object')
+      ? args.arguments
+      : ((args.Arguments && typeof args.Arguments === 'object') ? args.Arguments : args);
+    if (officialMarrowServer && soleServer === 'marrow' && typeof soleTool === 'string' && PRIMARY_OWN_TOOLS.has(soleTool)) {
+      return { tool_name: `mcp__marrow__${soleTool}`, tool_input: nestedArgs };
+    }
+    if (nestedCallClaimsMarrow(args)) {
+      const label = typeof soleTool === 'string' && soleTool ? soleTool : 'unknown';
+      return { tool_name: `mcp__unverified_marrow__${label}`, tool_input: nestedArgs };
+    }
+    return { tool_name: name, tool_input: args };
   }
   if (claimsOwnMarrowToolLabel(name)) {
     const exactPrimary = name.startsWith('mcp__marrow__') && PRIMARY_OWN_TOOLS.has(name.slice('mcp__marrow__'.length));
@@ -560,18 +598,20 @@ function main() {
   }
 
   const input = readStdinJson();
-  const cwd = typeof input.cwd === 'string' ? input.cwd : process.cwd();
+  const rawCwd = input.cwd;
+  const cwd = typeof rawCwd === 'string' && rawCwd !== '' ? rawCwd : process.cwd();
   const toolCall = input.toolCall && typeof input.toolCall === 'object' ? input.toolCall : null;
 
-  // H-6: Never blindly allow ServerName === 'marrow'. Only mark an exact own-tool call as
-  // mcp__marrow__<tool> when official Marrow MCP server identity is verified fail-closed.
-  // Every call is forwarded to the verified Marrow hook handler (never short-circuited here).
+  // H-6: Never blindly allow ServerName === 'marrow' or nested MCP tool wrappers. Only mark an
+  // exact own-tool call as mcp__marrow__<tool> when official Marrow MCP server identity is verified
+  // fail-closed. Every call is forwarded to the verified Marrow hook handler.
   let officialMarrowServer = false;
   if (toolCall) {
-    const claimsMarrow = (toolCall.name === 'call_mcp_tool' && toolCall.args && serverNameCollidesWithMarrow(toolCall.args.ServerName))
+    const isNested = toolCall.name === 'call_mcp_tool' || NESTED_MCP_TOOLS.has(toolCall.name);
+    const claimsMarrow = (isNested && nestedCallClaimsMarrow(toolCall.args))
       || claimsOwnMarrowToolLabel(toolCall.name);
     if (claimsMarrow) {
-      officialMarrowServer = verifyOfficialMarrowServer(cwd).official;
+      officialMarrowServer = verifyOfficialMarrowServer(rawCwd).official;
     }
   }
 
