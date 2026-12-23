@@ -129,8 +129,8 @@ const INLINE_KEY_FILES = Object.keys(INLINE_KEY_FILE_SHA256).sort();
 // The two vendored files of the MCP 3.9.109 pack that moved with the repin (tools/mcp-pins): the pack's own dist/codex-plugin-pins.js and the SHA256SUMS that holds its digest. T2-13 is a closed set,
 // so they are named and pinned to their sha256 the same way (F8 pattern). The check script beside them is byte-identical to the base and needs no name; SOURCE.md is already in PIN_FILES.
 const VENDOR_FILE_SHA256 = {
-  'tools/mcp-pins/SHA256SUMS': '7e2e9bfd57536051ed5fa719004667994a5b95ffd9ff34dba482ceec5f3c2c8c',
-  'tools/mcp-pins/dist/codex-plugin-pins.js': '96bc55b6ed323490d9ea946e42c2aea0e66f115f411e90211c2aea25cca8406d',
+  'tools/mcp-pins/SHA256SUMS': 'a1e75aa0fed8a658a17264d275e03e324b1c2ffeea446b16863bc775bc4f1119',
+  'tools/mcp-pins/dist/codex-plugin-pins.js': '6de8bacd6d8f57edefe7c8a70e0b5227791f2f5228dbcf57399bb4766f3a0e99',
 };
 const VENDOR_FILES = Object.keys(VENDOR_FILE_SHA256).sort();
 // The base of the session-notice branch (the plugins final, pinned to MCP 3.9.106) and every file that branch moved against it: the launcher's
@@ -185,7 +185,7 @@ const CODEX_PIN_FILES = [
   'codex/marrow/skills/update/SKILL.md',
 ];
 const CODEX_FILE_SHA256 = {
-  'codex/marrow-advisory/.codex-plugin/plugin.json': '96b3c69dd66b2b9dd266fa25853b76b40b6a5b42abf744757be0fdaeedacc47e',
+  'codex/marrow-advisory/.codex-plugin/plugin.json': '9d5e18e72a28a50fd6dcc54aba419b03af7fa0a80ab23ce307e5a94e3a6087f0',
   'codex/marrow-advisory/package-lock.json': '685506a4b478749fa5d8480a178899634405b756f3f2ee4bcc257d477be04a13',
   'codex/marrow-advisory/package.json': 'e3667df20ba5fb8fdccebdd967ea0f986484d2de5ddec1ef405ff0a53e44371f',
   'codex/marrow-advisory/scripts/marrow-launch.cjs': '828f85f8f518715d33d6b8df1c53b3630964648c91e79981a23399c9d3219e46',
@@ -193,7 +193,7 @@ const CODEX_FILE_SHA256 = {
   'codex/marrow-advisory/skills/marrow/SKILL.md': '4141596234eb19004d24ef051cacc5653f82ff987cb76619d6f6727de9a9cfcf',
   'codex/marrow-advisory/skills/marrow/references/hosts.md': 'd0f533ec94cc64c4e0a773f454e3ff73378f4127a56824be80dfea60bd21aed7',
   'codex/marrow-advisory/skills/update/SKILL.md': '3f2dfec3537f38d8f8d6ad3b0aa71c60cfeed10dadcb44561a13203b8fae2aca',
-  'codex/marrow/.codex-plugin/plugin.json': '147986d5ed9faf86afd72f6837f50f54d6c84b182061d8eff63fe02db4903955',
+  'codex/marrow/.codex-plugin/plugin.json': 'ed47ad3c555e7ef237e40e89dc2f16de37e4623df33b52b4f5cb9de0961b24dc',
   'codex/marrow/package-lock.json': '9a8db33d3890b8cee287f5e272670abac7c1aae40516a7cd8c67dbec8a13e64b',
   'codex/marrow/package.json': 'aa2b93ceb5266e2db2ab657a00bf3058469224bb9867aec47a4615d355169fc6',
   'codex/marrow/scripts/marrow-launch.cjs': '828f85f8f518715d33d6b8df1c53b3630964648c91e79981a23399c9d3219e46',
