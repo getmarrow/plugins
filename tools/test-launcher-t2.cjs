@@ -103,15 +103,15 @@ const TEST_FILE_SHA256 = {
   'test/fixtures/isolation-probe.cjs': 'aebbe483d52d3023ee487b126bdb9530a07c3e85f6d4c0415182dbc88c6367f2',
   'test/isolate.cjs': '3ee00aa907cbb7f220ba2a73b8cc9952349877e0d31e501f8bc9e5349aead06c',
   'test/net-guard.cjs': 'c4875368e56c853c0148fc62368b04e05de60e9be616c02f011b3bb27c7aac11',
-  'test/npm-env.cjs': '0896cdc9494afbdc5b8be86298c1c1cd426193b1f3dfa825f4fdbfcb30141566',
+  'test/npm-env.cjs': 'fee59b2b7b6944c211a457d13b57d5fc430f5a66b4085a6b9d0f3ddfe2b9fe5f',
   'tools/bench-hooks.cjs': '3b7d63f58871145cc378c47abaf29940b74dc8ae78538cb766a07ab4ae1e47a5',
   'tools/pins-check-ci.cjs': '2f89935cfcd52f6cd166008051e2df616cb7fa277671c712eb191ad9833ed1d0',
-  'tools/test-agy-hook.cjs': '402d5386289c45240b7abfa28d4e0c5366eb60d03f0c4a0b0e85ebde8dd44c29',
+  'tools/test-agy-hook.cjs': 'e77f8f2b28d1fece9d1ad9f3614e7be0ca83e1da204e210443871d30b8aaefd1',
   'tools/test-cursor-first-install.cjs': 'd1251dba0875d04cbe5006e6400f2db168460cfa83e2399deb6fd378c6167ba0',
   'tools/test-launcher-lock.cjs': '85abd931645aa3ab65820f9851075dd03db88bc7cbffd7b938bf76da23a6a9e1',
   'tools/test-launcher-prune.cjs': 'ae37dfece6c0bd7114022d29664af35ac0e3a016bd0ded66db0661719ba9b3c3',
   'tools/test-launcher.cjs': '8f8e1270ae77035cecf152a375e21fbf84637578598a90eddfb367ac50e4914c',
-  'tools/test-session-check.cjs': '3d5e4eb3a9e6c811d50d25a5cc1f1d11dbbf7cb231e50649ff617aa1a72c2846',
+  'tools/test-session-check.cjs': '89909dc3f218176356fe11063b90c7167cb488c695a67b1e50eb6c8ab4d4f7d0',
 };
 // The two files of the pub-fix ride (0de66126): SECURITY.md and the CODEOWNERS file. T2-13 is a closed set, so they are named and pinned to
 // their sha256 the same way; no other name is added for them.
@@ -129,8 +129,8 @@ const INLINE_KEY_FILES = Object.keys(INLINE_KEY_FILE_SHA256).sort();
 // The two vendored files of the MCP 3.9.109 pack that moved with the repin (tools/mcp-pins): the pack's own dist/codex-plugin-pins.js and the SHA256SUMS that holds its digest. T2-13 is a closed set,
 // so they are named and pinned to their sha256 the same way (F8 pattern). The check script beside them is byte-identical to the base and needs no name; SOURCE.md is already in PIN_FILES.
 const VENDOR_FILE_SHA256 = {
-  'tools/mcp-pins/SHA256SUMS': '7e2e9bfd57536051ed5fa719004667994a5b95ffd9ff34dba482ceec5f3c2c8c',
-  'tools/mcp-pins/dist/codex-plugin-pins.js': '96bc55b6ed323490d9ea946e42c2aea0e66f115f411e90211c2aea25cca8406d',
+  'tools/mcp-pins/SHA256SUMS': 'a1e75aa0fed8a658a17264d275e03e324b1c2ffeea446b16863bc775bc4f1119',
+  'tools/mcp-pins/dist/codex-plugin-pins.js': '6de8bacd6d8f57edefe7c8a70e0b5227791f2f5228dbcf57399bb4766f3a0e99',
 };
 const VENDOR_FILES = Object.keys(VENDOR_FILE_SHA256).sort();
 // The base of the session-notice branch (the plugins final, pinned to MCP 3.9.106) and every file that branch moved against it: the launcher's
@@ -151,14 +151,18 @@ const UPDATE_FILES = ['plugins/marrow/.claude-plugin/icon.png', 'plugins/marrow/
 // Wave 3 non-pin additions: Antigravity CLI plugin, Cursor update skill, expanded CI workflow and codex-check updates.
 const WAVE3_FILE_SHA256 = {
   '.agents/plugins/marrow/hooks.json': '0319153cb6af3e4d4b38ab81abab382ef812043f23322a85d021bd8798a7f19a',
-  '.agents/plugins/marrow/mcp_config.json': '949b8e3598b556fa45aa5cf7c92a48c941d9663d319bfc67b5d4e38cbbffbaea',
+  '.agents/plugins/marrow/mcp_config.json': '0792c0394d5fc65f272832819cae4b9f9290fb06ebd441111d5962b4455315dc',
+  '.agents/plugins/marrow/package-lock.json': 'a53fc643f5b4a91fa1c1943c79380596b2ef6c99cd97b82b137decf50921fd0e',
+  '.agents/plugins/marrow/package.json': 'f61e819f7e8e084acaf9b9f48f85eb03fde3e3b9964bb7b660e355d53d8c34d1',
   '.agents/plugins/marrow/plugin.json': 'bae7c4376dee7138a51b43bfc07310e67921b5b1e4d98fdbd72bca90feec7e1e',
-  '.agents/plugins/marrow/scripts/agy-hook.cjs': '0e356dcff887e5601c5bf629251b91e3fec2feb5b994f6c432741d54a298eb4e',
+  '.agents/plugins/marrow/scripts/agy-hook.cjs': '84470778d9567770be72d799a67186711c75386d1d1d0921d15e4c83dd6839fd',
+  '.agents/plugins/marrow/scripts/marrow-launch.cjs': '3ea611db27046209348d46acef7f114b9715d05ff925b24e91e7634b6fc1c7cd',
+  '.agents/plugins/marrow/scripts/mcp-manifest.json': '58d955d929234fa03e25d38b3ddc039e0ee9645a3fa149116ed4f0c534aa1389',
   '.agents/plugins/marrow/skills/marrow/SKILL.md': 'a05582de254eac0bab9fa8ec0e8ed0da1298a213486fdecc13bae54b7325e89f',
   '.agents/plugins/marrow/skills/update/SKILL.md': 'c2006f4fbb914eda1a3a8f8233d7c5a41216be4fbca671c0acd1ff23999e8fe9',
   '.github/workflows/plugin-checks.yml': 'c02fbdcafe2a828cae1161301983360c5c8f9fb1285ce604656d43fc98af45d5',
   'plugins/marrow-cursor/skills/update/SKILL.md': '9f983e1bc844d6cc893c275eae2b4bde1e209540061a9416a4c7eaf9538f315c',
-  'tools/codex-check.cjs': '4e0f8cedb22cb4c82610dd454fab5a4c0d196eb641575bb703da86156dee9e08',
+  'tools/codex-check.cjs': '710842b6a40a983fd34af34d35e92377a55cc14062eaa15f5ef27fe9da932c60',
 };
 const WAVE3_FILES = Object.keys(WAVE3_FILE_SHA256).sort();
 // The files the Codex 0.1.4 repin moved in the two Codex plugins (MCP 3.9.119 and SDK 3.8.1).
@@ -181,18 +185,18 @@ const CODEX_PIN_FILES = [
   'codex/marrow/skills/update/SKILL.md',
 ];
 const CODEX_FILE_SHA256 = {
-  'codex/marrow-advisory/.codex-plugin/plugin.json': '96b3c69dd66b2b9dd266fa25853b76b40b6a5b42abf744757be0fdaeedacc47e',
+  'codex/marrow-advisory/.codex-plugin/plugin.json': '9d5e18e72a28a50fd6dcc54aba419b03af7fa0a80ab23ce307e5a94e3a6087f0',
   'codex/marrow-advisory/package-lock.json': '685506a4b478749fa5d8480a178899634405b756f3f2ee4bcc257d477be04a13',
   'codex/marrow-advisory/package.json': 'e3667df20ba5fb8fdccebdd967ea0f986484d2de5ddec1ef405ff0a53e44371f',
-  'codex/marrow-advisory/scripts/marrow-launch.cjs': 'feb255f71e7f5dc4d510790c68f06104ee0d5c4f0818669a11784fbe1abf9d66',
+  'codex/marrow-advisory/scripts/marrow-launch.cjs': '828f85f8f518715d33d6b8df1c53b3630964648c91e79981a23399c9d3219e46',
   'codex/marrow-advisory/scripts/mcp-manifest.json': '4f17b04555d5d7bb9570ec9df59c3f7cff7487f6daec92c082f69917cb35a6b8',
   'codex/marrow-advisory/skills/marrow/SKILL.md': '4141596234eb19004d24ef051cacc5653f82ff987cb76619d6f6727de9a9cfcf',
   'codex/marrow-advisory/skills/marrow/references/hosts.md': 'd0f533ec94cc64c4e0a773f454e3ff73378f4127a56824be80dfea60bd21aed7',
   'codex/marrow-advisory/skills/update/SKILL.md': '3f2dfec3537f38d8f8d6ad3b0aa71c60cfeed10dadcb44561a13203b8fae2aca',
-  'codex/marrow/.codex-plugin/plugin.json': '147986d5ed9faf86afd72f6837f50f54d6c84b182061d8eff63fe02db4903955',
+  'codex/marrow/.codex-plugin/plugin.json': 'ed47ad3c555e7ef237e40e89dc2f16de37e4623df33b52b4f5cb9de0961b24dc',
   'codex/marrow/package-lock.json': '9a8db33d3890b8cee287f5e272670abac7c1aae40516a7cd8c67dbec8a13e64b',
   'codex/marrow/package.json': 'aa2b93ceb5266e2db2ab657a00bf3058469224bb9867aec47a4615d355169fc6',
-  'codex/marrow/scripts/marrow-launch.cjs': 'feb255f71e7f5dc4d510790c68f06104ee0d5c4f0818669a11784fbe1abf9d66',
+  'codex/marrow/scripts/marrow-launch.cjs': '828f85f8f518715d33d6b8df1c53b3630964648c91e79981a23399c9d3219e46',
   'codex/marrow/scripts/mcp-manifest.json': '4f17b04555d5d7bb9570ec9df59c3f7cff7487f6daec92c082f69917cb35a6b8',
   'codex/marrow/skills/marrow/SKILL.md': '4141596234eb19004d24ef051cacc5653f82ff987cb76619d6f6727de9a9cfcf',
   'codex/marrow/skills/marrow/references/hosts.md': 'd0f533ec94cc64c4e0a773f454e3ff73378f4127a56824be80dfea60bd21aed7',
@@ -554,7 +558,7 @@ process.on('exit', () => { writeLog.call(fs, log, JSON.stringify(counts)); });
       // keepsArgv (T2-7 only): the row's own preload refuses every net, dns, http and child_process use, which is stricter than the shared
       // loopback guard and must see a process that loads none of those modules; the shared guard loads dns and dgram to patch them, so it is left out here.
       const sessionEnv = envFor(pluginDir, home, extra);
-      if (keepsArgv) sessionEnv.NODE_OPTIONS = String(sessionEnv.NODE_OPTIONS || '').split(' ').filter((word) => word !== `--require=${netGuard.GUARD_PATH}`).join(' ');
+      if (keepsArgv) sessionEnv.NODE_OPTIONS = String(sessionEnv.NODE_OPTIONS || '').split(' ').filter((word) => word !== `--require=${netGuard.GUARD_PATH}` && word !== `--require=${npmEnvironment.PRELOAD_PATH}`).join(' ');
       const child = spawn(process.execPath, [path.join(pluginDir, 'scripts', 'marrow-launch.cjs'), 'mcp'], {
         cwd: path.join(home, 'project'), env: sessionEnv, stdio: ['pipe', 'pipe', 'pipe'],
         ...(keepsArgv ? { isolationKeepsArgv: true } : {}),

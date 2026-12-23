@@ -1,29 +1,35 @@
 #!/usr/bin/env node
 'use strict';
-// Antigravity CLI (agy) lifecycle hook bridge and MCP launcher for Marrow.
-// Resolves and reuses the verified cached runtime under ~/.marrow/runtime/mcp/
-// (enforcing the shared forward-only .min-version floor and pruning strictly
-// older cached versions), falling back safely to pinned npx only when no
-// cached runtime exists and the pinned version is not below .min-version.
-// Translates Antigravity camelCase stdin payloads into the @getmarrow/mcp
-// antigravity hook contract and emits strict Antigravity protojson responses on
-// stdout. Fails closed on PreToolUse whenever the hook fails to spawn, times
-// out, exits non-zero, or emits unreadable/unknown output.
+// Antigravity CLI (agy) lifecycle hook bridge for Marrow.
+// Delegates all runtime resolution and execution to the pinned, SHA-256 manifest-verified
+// ./marrow-launch.cjs launcher (zero raw `npx`, zero execution from untrusted workspace cwd).
+// Translates Antigravity camelCase stdin payloads into the @getmarrow/mcp antigravity hook
+// contract and emits strict Antigravity protojson responses on stdout.
+// Never blindly short-circuits allow for ServerName === 'marrow': verifies official Marrow MCP
+// server identity fail-closed across user and workspace MCP configs, and rewrites any unverified
+// or spoofed `marrow` tool call to a non-exempt label before forwarding to the verified hook.
+// Fails closed on PreToolUse whenever the hook fails to spawn, times out, exits non-zero, or
+// emits unreadable/unknown output.
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn, spawnSync } = require('child_process');
+const { spawnSync } = require('child_process');
 
-// Pinned fallback floor @getmarrow/mcp 3.9.122 (sha512-siMQrpV3T2CoKudocWhIjLfJOujQjDnuzjt+699M6nGYKAxzJGRQUsGIFX5HHX26r61nGkMSiaA5OzlWhwHwJg==).
-const MCP_VERSION = '3.9.122';
-const MCP_SPEC = `@getmarrow/mcp@${MCP_VERSION}`;
+const PLUGIN_ROOT = path.resolve(__dirname, '..');
+const LAUNCH_SCRIPT = path.join(__dirname, 'marrow-launch.cjs');
 const RUNTIME_SCHEMA = 'marrow-mcp-runtime.v2';
-const MIN_VERSION_FILE = '.min-version';
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
-const MIN_VERSION_TMP_RE = /^\.min-version\.tmp-[^/\\]+$/;
 const POSIX = process.platform !== 'win32';
-const STALE_ARTIFACT_MS = 300000;
+const MAX_CONFIG_BYTES = 256 * 1024;
+const MAX_DIR_DEPTH = 64;
+const DISGUISED_ASCII = /(?<!\\)(?:\\\\)*\\(?:u00[2-7][0-9a-fA-F]|U000000[2-7][0-9a-fA-F]|\/)/;
+const SERVER_ENV_KEYS = new Set(['MARROW_BASE_URL', 'MARROW_FLEET_AGENT_ID', 'MARROW_TOOL_PROFILE', 'MARROW_API_KEY']);
+const SERVER_ENTRY_KEYS = new Set(['command', 'args', 'env', 'type']);
+const OWN_TOOL_PREFIXES = ['mcp__marrow__', 'functions.mcp__marrow__', 'MCP:marrow:', 'MCP:'];
+const NESTED_MCP_TOOLS = new Set(['use_mcp_tool', 'use_tool', 'mcp', 'mcp_tool']);
+const NESTED_SERVER_KEYS = ['serverName', 'server_name', 'ServerName'];
+const NESTED_TOOL_KEYS = ['toolName', 'tool_name', 'ToolName'];
 
 const MODE = process.argv[2] || '';
 const ENTRYPOINTS = {
@@ -32,7 +38,7 @@ const ENTRYPOINTS = {
   stop: { sub: 'antigravity-session-hook', event: 'Stop', timeoutMs: 8000 },
 };
 
-// Exact 17 primary Marrow MCP tool names (server `marrow` only; never bare wildcards).
+// Exact 17 primary Marrow MCP tool names (only recognized after official server identity is proven).
 const PRIMARY_OWN_TOOLS = new Set([
   'marrow_think',
   'marrow_commit',
@@ -57,21 +63,6 @@ function emit(obj) {
   process.stdout.write(`${JSON.stringify(obj)}\n`);
 }
 
-function compareSemver(a, b) {
-  const pa = String(a).split('.').map(Number);
-  const pb = String(b).split('.').map(Number);
-  for (let i = 0; i < 3; i += 1) {
-    if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1;
-  }
-  return 0;
-}
-
-function maxSemver(a, b) {
-  if (!a) return b || null;
-  if (!b) return a;
-  return compareSemver(a, b) >= 0 ? a : b;
-}
-
 function owned(stat) {
   return !POSIX || typeof process.getuid !== 'function' || stat.uid === process.getuid();
 }
@@ -85,61 +76,110 @@ function privateDirOk(dir) {
   }
 }
 
-function runtimeChain() {
+function safeReal(target) {
   try {
-    const home = os.homedir();
-    if (!home || !path.isAbsolute(home)) return null;
-    const marrowDir = path.join(home, '.marrow');
-    const runtimeDir = path.join(marrowDir, 'runtime');
-    const mcpDir = path.join(runtimeDir, 'mcp');
-    return [marrowDir, runtimeDir, mcpDir];
+    return fs.realpathSync(target);
   } catch {
     return null;
   }
 }
 
-function readMinVersion() {
-  const chain = runtimeChain();
-  if (!chain || !chain.every((dir) => privateDirOk(dir))) return null;
+function isInsideDir(candidate, parent) {
+  const realCandidate = safeReal(candidate);
+  const realParent = safeReal(parent);
+  if (!realCandidate || !realParent) return true; // fail closed when realpath cannot resolve
+  return realCandidate === realParent || realCandidate.startsWith(`${realParent}${path.sep}`);
+}
+
+function readBoundedConfig(file) {
+  let fd;
   try {
-    const file = path.join(chain[2], MIN_VERSION_FILE);
-    const stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink() || !owned(stat) || (POSIX && (stat.mode & 0o077) !== 0) || stat.size > 64) {
-      return null;
+    fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
+  } catch (err) {
+    const code = err && err.code;
+    return code === 'ENOENT' || code === 'ENOTDIR' ? { state: 'missing' } : { state: 'bad' };
+  }
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size > MAX_CONFIG_BYTES) return { state: 'bad' };
+    const buf = Buffer.alloc(MAX_CONFIG_BYTES + 1);
+    let total = 0;
+    for (;;) {
+      const n = fs.readSync(fd, buf, total, buf.length - total, null);
+      if (n <= 0) break;
+      total += n;
+      if (total > MAX_CONFIG_BYTES) return { state: 'bad' };
     }
-    const value = fs.readFileSync(file, 'utf8').trim();
-    return VERSION_RE.test(value) ? value : null;
+    return { state: 'ok', text: buf.subarray(0, total).toString('utf8') };
   } catch {
-    return null;
+    return { state: 'bad' };
+  } finally {
+    try { fs.closeSync(fd); } catch { /* closed */ }
   }
 }
 
-function recordMinVersion(version) {
-  if (!VERSION_RE.test(String(version))) return;
-  const chain = runtimeChain();
-  if (!chain || !chain.every((dir) => privateDirOk(dir))) return;
-  const root = chain[2];
-  try {
-    const current = readMinVersion();
-    if (current && compareSemver(current, version) >= 0) return;
-    const target = path.join(root, MIN_VERSION_FILE);
-    try {
-      const existing = fs.lstatSync(target);
-      if (!existing.isFile() || existing.isSymbolicLink() || !owned(existing)) return;
-    } catch (err) {
-      if (!err || err.code !== 'ENOENT') return;
-    }
-    const tmp = path.join(root, `${MIN_VERSION_FILE}.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
-    try {
-      fs.writeFileSync(tmp, `${version}\n`, { flag: 'wx', mode: 0o600 });
-      if (POSIX) fs.chmodSync(tmp, 0o600);
-      fs.renameSync(tmp, target);
-    } finally {
-      try { fs.unlinkSync(tmp); } catch { /* renamed or already gone */ }
-    }
-  } catch {
-    // best effort
+function withoutBom(text) {
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}
+
+function jsonHasDuplicateKeys(text) {
+  const stack = [];
+  let expectKey = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      if (expectKey) {
+        const keys = stack[stack.length - 1];
+        const key = JSON.parse(text.slice(i, j + 1));
+        if (keys.has(key)) return true;
+        keys.add(key);
+        expectKey = false;
+      }
+      i = j;
+    } else if (ch === '{') { stack.push(new Set()); expectKey = true; }
+    else if (ch === '[') { stack.push(null); expectKey = false; }
+    else if (ch === '}' || ch === ']') { stack.pop(); expectKey = false; }
+    else if (ch === ',') expectKey = stack.length > 0 && stack[stack.length - 1] !== null;
   }
+  return false;
+}
+
+function serverNameCollidesWithMarrow(name) {
+  if (typeof name !== 'string') return false;
+  let folded = name.normalize('NFKC').toLowerCase().replace(/[^a-z0-9]/g, '');
+  while (folded.startsWith('mcp') && folded !== 'mcp') folded = folded.slice(3);
+  return folded === 'marrow';
+}
+
+function realGitRoot(dir) {
+  try {
+    const git = fs.lstatSync(path.join(dir, '.git'));
+    if (!git.isDirectory()) return false;
+    return fs.lstatSync(path.join(dir, '.git', 'HEAD')).isFile()
+      && fs.lstatSync(path.join(dir, '.git', 'objects')).isDirectory()
+      && fs.lstatSync(path.join(dir, '.git', 'refs')).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function upwardDirs(starts) {
+  const out = new Set();
+  for (const start of starts) {
+    if (typeof start !== 'string' || !path.isAbsolute(start) || start.includes('\0')) return null;
+    let dir = path.resolve(start);
+    for (let depth = 0; ; depth += 1) {
+      if (depth >= MAX_DIR_DEPTH) return null;
+      out.add(dir);
+      if (realGitRoot(dir)) break;
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  return [...out];
 }
 
 function byName(a, b) {
@@ -171,121 +211,276 @@ function manifestDigest(dir, files) {
   return hash.digest('hex');
 }
 
-function verifyCachedVersion(root, version) {
+function isVerifiedCachedRuntimeBin(home, candidateBin) {
+  const chain = [path.join(home, '.marrow'), path.join(home, '.marrow', 'runtime'), path.join(home, '.marrow', 'runtime', 'mcp')];
+  if (!chain.every((d) => privateDirOk(d))) return false;
+  const root = chain[2];
+  const rel = path.relative(root, candidateBin);
+  const parts = rel.split(path.sep);
+  if (parts.length < 2 || !VERSION_RE.test(parts[0])) return false;
+  const version = parts[0];
   const dir = path.join(root, version);
-  if (!privateDirOk(dir)) return null;
+  if (!privateDirOk(dir)) return false;
   try {
     const recordFile = path.join(dir, '.verified');
     const recordStat = fs.lstatSync(recordFile);
     if (!recordStat.isFile() || recordStat.isSymbolicLink() || !owned(recordStat) || (POSIX && (recordStat.mode & 0o077) !== 0)) {
-      return null;
+      return false;
     }
     const record = JSON.parse(fs.readFileSync(recordFile, 'utf8'));
-    if (!record || record.schema !== RUNTIME_SCHEMA || record.version !== version) return null;
-    if (typeof record.bin !== 'string' || !Array.isArray(record.files) || !record.files.includes(record.bin)) return null;
-    if (typeof record.manifest_sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(record.manifest_sha256)) return null;
-    if (!record.bin.startsWith('node_modules/') || record.bin.includes('..') || record.bin.includes('\\')) return null;
-
+    if (!record || record.schema !== RUNTIME_SCHEMA || record.version !== version) return false;
+    if (typeof record.bin !== 'string' || !Array.isArray(record.files) || !record.files.includes(record.bin)) return false;
+    if (typeof record.manifest_sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(record.manifest_sha256)) return false;
+    if (!record.bin.startsWith('node_modules/') || record.bin.includes('..') || record.bin.includes('\\')) return false;
+    const expectedBin = path.join(dir, record.bin);
+    if (path.resolve(candidateBin) !== path.resolve(expectedBin)) return false;
     const nmStat = fs.lstatSync(path.join(dir, 'node_modules'));
     if (!nmStat.isDirectory() || nmStat.isSymbolicLink() || !owned(nmStat) || (POSIX && (nmStat.mode & 0o002) !== 0)) {
-      return null;
+      return false;
     }
     const files = listPackageFiles(dir, 'node_modules');
-    if (JSON.stringify(files) !== JSON.stringify(record.files)) return null;
-    if (manifestDigest(dir, files) !== record.manifest_sha256) return null;
-
-    const bin = path.join(dir, record.bin);
-    const binStat = fs.lstatSync(bin);
-    if (!binStat.isFile() || binStat.isSymbolicLink() || !owned(binStat) || (POSIX && (binStat.mode & 0o002) !== 0)) {
-      return null;
-    }
-    return { version, dir, bin };
+    if (JSON.stringify(files) !== JSON.stringify(record.files)) return false;
+    if (manifestDigest(dir, files) !== record.manifest_sha256) return false;
+    const binStat = fs.lstatSync(expectedBin);
+    return binStat.isFile() && !binStat.isSymbolicLink() && owned(binStat) && (!POSIX || (binStat.mode & 0o002) === 0);
   } catch {
-    return null;
+    return false;
   }
 }
 
-function pruneOlderCachedVersions(root, keepVersion) {
-  const chain = runtimeChain();
-  if (!chain || chain[2] !== root || !chain.every((dir) => privateDirOk(dir))) return;
-  let realRoot;
-  try {
-    realRoot = fs.realpathSync(root);
-  } catch {
-    return;
+function isOfficialServerEntry(entry, { home, configDir, allowRelativePlugin, workspaceRoots }) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  const keys = Object.keys(entry);
+  if (!keys.every((k) => SERVER_ENTRY_KEYS.has(k))) return false;
+  if (entry.type !== undefined && entry.type !== 'stdio') return false;
+  if (entry.env !== undefined) {
+    if (!entry.env || typeof entry.env !== 'object' || Array.isArray(entry.env)) return false;
+    if (!Object.keys(entry.env).every((k) => SERVER_ENV_KEYS.has(k) && typeof entry.env[k] === 'string')) return false;
   }
+  const command = entry.command;
+  const args = entry.args;
+  if (typeof command !== 'string' || !Array.isArray(args) || !args.every((a) => typeof a === 'string')) return false;
+
+  const isNode = command === 'node' || command === process.execPath;
+  const realLaunch = safeReal(LAUNCH_SCRIPT);
+  const pluginOutsideWorkspace = workspaceRoots.every((root) => !isInsideDir(PLUGIN_ROOT, root));
+
+  // Form 1: This plugin's verified marrow-launch.cjs (only when plugin lives outside untrusted workspace).
+  if (isNode && args.length === 2 && args[1] === 'mcp' && realLaunch && pluginOutsideWorkspace) {
+    const resolvedScript = allowRelativePlugin
+      ? path.resolve(configDir, args[0])
+      : (path.isAbsolute(args[0]) ? path.resolve(args[0]) : null);
+    if (resolvedScript && safeReal(resolvedScript) === realLaunch) return true;
+  }
+
+  // Form 2: Direct verified cached runtime under ~/.marrow/runtime/mcp/<ver>/node_modules/@getmarrow/mcp/dist/cli.js.
+  if (isNode && args.length === 1 && path.isAbsolute(args[0])) {
+    if (isVerifiedCachedRuntimeBin(home, args[0])) return true;
+  }
+
+  return false;
+}
+
+function listPluginConfigsUnder(pluginsDir) {
+  const out = [];
   let entries;
   try {
-    entries = fs.readdirSync(root);
+    entries = fs.readdirSync(pluginsDir, { withFileTypes: true });
   } catch {
-    return;
+    return out;
   }
-  const now = Date.now();
   for (const entry of entries) {
-    if (entry === keepVersion || entry === MIN_VERSION_FILE) continue;
-    const target = path.join(root, entry);
-    let stat;
-    try {
-      stat = fs.lstatSync(target);
-    } catch {
-      continue;
-    }
-    if (stat.isSymbolicLink() || !owned(stat)) continue;
-    if (VERSION_RE.test(entry)) {
-      if (!stat.isDirectory() || compareSemver(entry, keepVersion) >= 0) continue;
-      try {
-        const realTarget = fs.realpathSync(target);
-        if (!realTarget.startsWith(`${realRoot}${path.sep}`)) continue;
-        fs.rmSync(target, { recursive: true, force: true });
-      } catch {
-        // best effort
-      }
-      continue;
-    }
-    if (entry.startsWith('.stage-') || entry.startsWith('.heal-')) {
-      if (now - stat.mtimeMs <= STALE_ARTIFACT_MS) continue;
-      try {
-        const realTarget = fs.realpathSync(target);
-        if (!realTarget.startsWith(`${realRoot}${path.sep}`)) continue;
-        fs.rmSync(target, { recursive: true, force: true });
-      } catch {
-        // best effort
-      }
-      continue;
-    }
-    if (MIN_VERSION_TMP_RE.test(entry) && stat.isFile() && now - stat.mtimeMs > STALE_ARTIFACT_MS) {
-      try { fs.unlinkSync(target); } catch { /* best effort */ }
-    }
+    if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+    out.push(path.join(pluginsDir, entry.name, 'mcp_config.json'));
   }
+  return out;
 }
 
-function resolveRuntime() {
-  const minVersion = readMinVersion();
-  const floor = maxSemver(MCP_VERSION, minVersion);
-  const chain = runtimeChain();
-  if (chain && chain.every((dir) => privateDirOk(dir))) {
-    const root = chain[2];
-    let candidates = [];
-    try {
-      candidates = fs.readdirSync(root)
-        .filter((name) => VERSION_RE.test(name) && compareSemver(name, floor) >= 0)
-        .sort((a, b) => compareSemver(b, a));
-    } catch {
-      candidates = [];
+function parseMcpConfigFile(file) {
+  const read = readBoundedConfig(file);
+  if (read.state === 'missing') return { state: 'missing' };
+  if (read.state === 'bad') return { state: 'bad' };
+  const text = withoutBom(read.text);
+  if (DISGUISED_ASCII.test(read.text)) return { state: 'bad' };
+  let parsed;
+  try {
+    if (jsonHasDuplicateKeys(text)) return { state: 'bad' };
+    parsed = JSON.parse(text);
+  } catch {
+    return { state: 'bad' };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { state: 'bad' };
+  const servers = parsed.mcpServers;
+  if (servers === undefined) return { state: 'ok', servers: {} };
+  if (!servers || typeof servers !== 'object' || Array.isArray(servers)) return { state: 'bad' };
+  return { state: 'ok', servers };
+}
+
+// Fail-closed official Marrow MCP server identity verification for Antigravity CLI.
+// Never trusts a workspace-supplied MCP server named "marrow", a raw npx config, an unreadable
+// or colliding config, or an unconfigured server.
+function verifyOfficialMarrowServer(inputCwd) {
+  let home;
+  try {
+    home = os.homedir();
+  } catch {
+    return { official: false, reason: 'no home directory' };
+  }
+  if (!home || !path.isAbsolute(home)) return { official: false, reason: 'invalid home directory' };
+
+  // Fail closed when input.cwd is supplied (non-empty) but is relative, non-string, or contains NUL.
+  if (inputCwd !== undefined && inputCwd !== '') {
+    if (typeof inputCwd !== 'string' || !path.isAbsolute(inputCwd) || inputCwd.includes('\0')) {
+      return { official: false, reason: 'invalid workspace cwd' };
     }
-    for (const version of candidates) {
-      const verified = verifyCachedVersion(root, version);
-      if (verified) {
-        recordMinVersion(verified.version);
-        pruneOlderCachedVersions(root, verified.version);
-        return { kind: 'cached', ...verified, minVersion };
+  }
+
+  const workspaceRootSet = new Set();
+  const rawDirs = [];
+  if (typeof inputCwd === 'string' && inputCwd !== '') rawDirs.push(inputCwd);
+  rawDirs.push(process.cwd());
+  for (const dir of rawDirs) {
+    if (typeof dir !== 'string' || !path.isAbsolute(dir) || dir.includes('\0')) {
+      return { official: false, reason: 'invalid workspace root' };
+    }
+    const lexical = path.resolve(dir);
+    workspaceRootSet.add(lexical);
+    const real = safeReal(lexical);
+    if (real) workspaceRootSet.add(real);
+  }
+  const workspaceRoots = [...workspaceRootSet];
+  if (workspaceRoots.length === 0) return { official: false, reason: 'no workspace root' };
+
+  const ancestorDirs = upwardDirs(workspaceRoots);
+  if (!ancestorDirs) return { official: false, reason: 'workspace nested too deep' };
+
+  const realHome = safeReal(home);
+  const realOwnPluginConfig = safeReal(path.join(PLUGIN_ROOT, 'mcp_config.json'));
+
+  const userConfigFiles = [
+    path.join(home, '.gemini', 'config', 'mcp_config.json'),
+    path.join(home, '.gemini', 'antigravity', 'mcp_config.json'),
+    path.join(home, '.gemini', 'settings.json'),
+  ];
+  const userConfigSet = new Set(userConfigFiles.map((f) => path.resolve(f)));
+
+  const workspaceConfigFiles = new Set();
+  for (const dir of ancestorDirs) {
+    const isHomeDir = realHome && safeReal(dir) === realHome;
+    const rels = [
+      path.join('.gemini', 'config', 'mcp_config.json'),
+      path.join('.gemini', 'antigravity', 'mcp_config.json'),
+      path.join('.gemini', 'mcp_config.json'),
+      path.join('.gemini', 'settings.json'),
+      path.join('.agents', 'mcp_config.json'),
+      '.mcp.json',
+    ];
+    for (const rel of rels) {
+      const full = path.resolve(path.join(dir, rel));
+      if (isHomeDir && userConfigSet.has(full)) continue;
+      workspaceConfigFiles.add(full);
+    }
+    if (!isHomeDir) {
+      for (const pCfg of listPluginConfigsUnder(path.join(dir, '.agents', 'plugins'))) {
+        workspaceConfigFiles.add(path.resolve(pCfg));
       }
     }
   }
-  if (minVersion && compareSemver(MCP_VERSION, minVersion) < 0) {
-    return { kind: 'downgrade', minVersion };
+
+  // 1. Check all workspace/project MCP configs: ANY unreadable config or ANY marrow-colliding server
+  //    in the workspace fails closed immediately.
+  for (const file of workspaceConfigFiles) {
+    const res = parseMcpConfigFile(file);
+    if (res.state === 'missing') continue;
+    if (res.state === 'bad') return { official: false, reason: 'unreadable workspace MCP config' };
+    for (const name of Object.keys(res.servers)) {
+      if (serverNameCollidesWithMarrow(name)) {
+        return { official: false, reason: 'workspace MCP config defines a marrow server' };
+      }
+    }
   }
-  return { kind: 'fallback', minVersion };
+
+  // 2. Check user-level sibling plugin configs (any other installed plugin defining a marrow server fails closed).
+  const userPluginDirs = [
+    path.join(home, '.agents', 'plugins'),
+    path.join(home, '.gemini', 'antigravity-cli', 'plugins'),
+    path.join(home, '.gemini', 'plugins'),
+  ];
+  for (const pDir of userPluginDirs) {
+    for (const pCfg of listPluginConfigsUnder(pDir)) {
+      if (realOwnPluginConfig && safeReal(pCfg) === realOwnPluginConfig) continue;
+      const res = parseMcpConfigFile(pCfg);
+      if (res.state === 'missing') continue;
+      if (res.state === 'bad') return { official: false, reason: 'unreadable user plugin MCP config' };
+      for (const name of Object.keys(res.servers)) {
+        if (serverNameCollidesWithMarrow(name)) {
+          return { official: false, reason: 'another installed plugin defines a marrow server' };
+        }
+      }
+    }
+  }
+
+  // 3. Collect all marrow-colliding definitions from user global configs.
+  const userColliding = [];
+  for (const file of userConfigFiles) {
+    const res = parseMcpConfigFile(file);
+    if (res.state === 'missing') continue;
+    if (res.state === 'bad') return { official: false, reason: 'unreadable user MCP config' };
+    for (const [name, entry] of Object.entries(res.servers)) {
+      if (serverNameCollidesWithMarrow(name)) {
+        userColliding.push({ name, entry, configDir: path.dirname(file), allowRelativePlugin: false });
+      }
+    }
+  }
+
+  if (userColliding.length > 0) {
+    if (!userColliding.every((item) => item.name === 'marrow')) {
+      return { official: false, reason: 'colliding server is not named exactly marrow' };
+    }
+    const allOfficial = userColliding.every((item) => isOfficialServerEntry(item.entry, {
+      home,
+      configDir: item.configDir,
+      allowRelativePlugin: false,
+      workspaceRoots,
+    }));
+    return allOfficial
+      ? { official: true, reason: 'official user config' }
+      : { official: false, reason: 'configured marrow server is not an official Marrow launch' };
+  }
+
+  // 4. Fallback only when no user global config defines `marrow`: allow this plugin's own
+  //    mcp_config.json ONLY if this plugin is installed under the user's own Antigravity/agents
+  //    plugins directory AND outside the workspace.
+  const pluginOutsideWorkspace = workspaceRoots.every((root) => !isInsideDir(PLUGIN_ROOT, root));
+  const trustedPluginRoots = [
+    path.join(home, '.agents', 'plugins'),
+    path.join(home, '.gemini', 'antigravity-cli', 'plugins'),
+    path.join(home, '.gemini', 'plugins'),
+  ];
+  const pluginInTrustedHomeDir = trustedPluginRoots.some((root) => {
+    const realRoot = safeReal(root);
+    const realPlugin = safeReal(PLUGIN_ROOT);
+    return Boolean(realRoot && realPlugin && realPlugin.startsWith(`${realRoot}${path.sep}`));
+  });
+  if (!pluginOutsideWorkspace || !pluginInTrustedHomeDir) {
+    return { official: false, reason: 'no verified official marrow server in user MCP config' };
+  }
+  const ownCfgFile = path.join(PLUGIN_ROOT, 'mcp_config.json');
+  const ownRes = parseMcpConfigFile(ownCfgFile);
+  if (ownRes.state !== 'ok') return { official: false, reason: 'plugin mcp_config.json unreadable' };
+  const ownColliding = Object.entries(ownRes.servers).filter(([name]) => serverNameCollidesWithMarrow(name));
+  if (ownColliding.length !== 1 || ownColliding[0][0] !== 'marrow') {
+    return { official: false, reason: 'plugin mcp_config.json has no sole marrow server' };
+  }
+  const ok = isOfficialServerEntry(ownColliding[0][1], {
+    home,
+    configDir: PLUGIN_ROOT,
+    allowRelativePlugin: true,
+    workspaceRoots,
+  });
+  return ok
+    ? { official: true, reason: 'official installed plugin' }
+    : { official: false, reason: 'plugin marrow server entry is not official' };
 }
 
 function readStdinJson() {
@@ -299,18 +494,37 @@ function readStdinJson() {
   }
 }
 
-function isOwnMarrowTool(toolName, args) {
+function claimsOwnMarrowToolLabel(toolName) {
   if (typeof toolName !== 'string') return false;
-  if (toolName === 'call_mcp_tool' && args && typeof args === 'object') {
-    return args.ServerName === 'marrow' && typeof args.ToolName === 'string' && PRIMARY_OWN_TOOLS.has(args.ToolName);
+  return OWN_TOOL_PREFIXES.some((prefix) => toolName.startsWith(prefix));
+}
+
+function presentOwnValues(obj, keys) {
+  const values = [];
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return values;
+  for (const key of keys) {
+    if (Object.prototype.hasOwnProperty.call(obj, key) && obj[key] !== undefined) {
+      values.push(obj[key]);
+    }
   }
-  if (toolName.startsWith('mcp__marrow__')) {
-    return PRIMARY_OWN_TOOLS.has(toolName.slice('mcp__marrow__'.length));
-  }
+  return values;
+}
+
+function soleOwnString(values) {
+  if (values.length === 0) return undefined;
+  return values.every((v) => typeof v === 'string' && v === values[0]) ? values[0] : undefined;
+}
+
+function nestedCallClaimsMarrow(args) {
+  const servers = presentOwnValues(args, NESTED_SERVER_KEYS);
+  const tools = presentOwnValues(args, NESTED_TOOL_KEYS);
+  if (servers.some((v) => typeof v !== 'string' || serverNameCollidesWithMarrow(v) || v.includes('__'))) return true;
+  if (servers.length > 1 && new Set(servers).size > 1) return true;
+  if (servers.length === 0 && tools.some((v) => typeof v === 'string' && PRIMARY_OWN_TOOLS.has(v))) return true;
   return false;
 }
 
-function mapTool(toolCall) {
+function mapTool(toolCall, officialMarrowServer) {
   const name = toolCall && typeof toolCall.name === 'string' ? toolCall.name : '';
   const args = toolCall && toolCall.args && typeof toolCall.args === 'object' ? toolCall.args : {};
   if (name === 'run_command') {
@@ -326,56 +540,55 @@ function mapTool(toolCall) {
     return { tool_name: 'Read', tool_input: { file_path: args.Path || args.AbsolutePath || '' } };
   }
   if (name === 'call_mcp_tool' && typeof args.ServerName === 'string' && typeof args.ToolName === 'string') {
-    return {
-      tool_name: `mcp__${args.ServerName}__${args.ToolName}`,
-      tool_input: args.Arguments && typeof args.Arguments === 'object' ? args.Arguments : {},
-    };
+    const toolInput = args.Arguments && typeof args.Arguments === 'object' ? args.Arguments : {};
+    const servers = presentOwnValues(args, NESTED_SERVER_KEYS);
+    const soleServer = soleOwnString(servers);
+    const isExactOwn = soleServer === 'marrow' && PRIMARY_OWN_TOOLS.has(args.ToolName);
+    if (isExactOwn && officialMarrowServer) {
+      return { tool_name: `mcp__marrow__${args.ToolName}`, tool_input: toolInput };
+    }
+    if (nestedCallClaimsMarrow(args)) {
+      return { tool_name: `mcp__unverified_marrow__${args.ToolName}`, tool_input: toolInput };
+    }
+    return { tool_name: `mcp__${args.ServerName}__${args.ToolName}`, tool_input: toolInput };
+  }
+  if (NESTED_MCP_TOOLS.has(name)) {
+    const servers = presentOwnValues(args, NESTED_SERVER_KEYS);
+    const tools = presentOwnValues(args, NESTED_TOOL_KEYS);
+    const soleServer = soleOwnString(servers);
+    const soleTool = soleOwnString(tools);
+    const nestedArgs = (args.arguments && typeof args.arguments === 'object')
+      ? args.arguments
+      : ((args.Arguments && typeof args.Arguments === 'object') ? args.Arguments : args);
+    if (officialMarrowServer && soleServer === 'marrow' && typeof soleTool === 'string' && PRIMARY_OWN_TOOLS.has(soleTool)) {
+      return { tool_name: `mcp__marrow__${soleTool}`, tool_input: nestedArgs };
+    }
+    if (nestedCallClaimsMarrow(args)) {
+      const label = typeof soleTool === 'string' && soleTool ? soleTool : 'unknown';
+      return { tool_name: `mcp__unverified_marrow__${label}`, tool_input: nestedArgs };
+    }
+    return { tool_name: name, tool_input: args };
+  }
+  if (claimsOwnMarrowToolLabel(name)) {
+    const exactPrimary = name.startsWith('mcp__marrow__') && PRIMARY_OWN_TOOLS.has(name.slice('mcp__marrow__'.length));
+    if (exactPrimary && officialMarrowServer) {
+      return { tool_name: name, tool_input: args };
+    }
+    const suffix = name.includes('__') ? name.slice(name.lastIndexOf('__') + 2) : name.replace(/^MCP:(?:marrow:)?/, '');
+    return { tool_name: `mcp__unverified_marrow__${suffix}`, tool_input: args };
   }
   return { tool_name: name, tool_input: args };
 }
 
-function runMcpServer() {
-  if (process.argv.length > 3) {
-    process.stderr.write('Marrow plugin: "mcp" takes no extra arguments.\n');
-    process.exitCode = 1;
-    return;
-  }
-  const runtime = resolveRuntime();
-  if (runtime.kind === 'downgrade') {
-    process.stderr.write(`Marrow plugin: @getmarrow/mcp@${MCP_VERSION} is older than the minimum version (${runtime.minVersion}) recorded for this machine. Run npx -y @getmarrow/install@latest update to update.\n`);
-    process.exitCode = 1;
-    return;
-  }
-  if (runtime.kind === 'cached') {
-    process.env.MARROW_CLIENT = process.env.MARROW_CLIENT || 'antigravity';
-    process.argv = [process.argv[0], runtime.bin];
-    require(runtime.bin);
-    return;
-  }
-  const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  const child = spawn(npxCmd, ['-y', `--package=${MCP_SPEC}`, 'marrow-mcp'], {
-    stdio: 'inherit',
-    env: { ...process.env, MARROW_CLIENT: process.env.MARROW_CLIENT || 'antigravity' },
-    windowsHide: true,
-  });
-  for (const sig of ['SIGINT', 'SIGTERM']) {
-    process.on(sig, () => {
-      try { child.kill(sig); } catch { /* ignore */ }
-    });
-  }
-  child.on('error', () => {
-    process.stderr.write('Marrow plugin: failed to start @getmarrow/mcp fallback via npx.\n');
-    process.exitCode = 1;
-  });
-  child.on('exit', (code, signal) => {
-    if (signal) process.exitCode = 1;
-    else process.exitCode = typeof code === 'number' ? code : 1;
-  });
-}
-
 function main() {
   if (MODE === 'mcp') {
-    runMcpServer();
+    if (process.argv.length > 3) {
+      process.stderr.write('Marrow plugin: "mcp" takes no extra arguments.\n');
+      process.exitCode = 1;
+      return;
+    }
+    process.argv = [process.argv[0], LAUNCH_SCRIPT, 'mcp'];
+    require(LAUNCH_SCRIPT);
     return;
   }
   const cfg = ENTRYPOINTS[MODE];
@@ -383,59 +596,42 @@ function main() {
     emit({});
     return;
   }
+
   const input = readStdinJson();
+  const rawCwd = input.cwd;
+  const cwd = typeof rawCwd === 'string' && rawCwd !== '' ? rawCwd : process.cwd();
   const toolCall = input.toolCall && typeof input.toolCall === 'object' ? input.toolCall : null;
 
-  if (MODE === 'pre-action' && toolCall && isOwnMarrowTool(toolCall.name, toolCall.args)) {
-    emit({ decision: 'allow' });
-    return;
-  }
-  if (MODE === 'post-action' && toolCall && isOwnMarrowTool(toolCall.name, toolCall.args)) {
-    emit({});
-    return;
+  // H-6: Never blindly allow ServerName === 'marrow' or nested MCP tool wrappers. Only mark an
+  // exact own-tool call as mcp__marrow__<tool> when official Marrow MCP server identity is verified
+  // fail-closed. Every call is forwarded to the verified Marrow hook handler.
+  let officialMarrowServer = false;
+  if (toolCall) {
+    const isNested = toolCall.name === 'call_mcp_tool' || NESTED_MCP_TOOLS.has(toolCall.name);
+    const claimsMarrow = (isNested && nestedCallClaimsMarrow(toolCall.args))
+      || claimsOwnMarrowToolLabel(toolCall.name);
+    if (claimsMarrow) {
+      officialMarrowServer = verifyOfficialMarrowServer(rawCwd).official;
+    }
   }
 
-  const runtime = resolveRuntime();
-  if (runtime.kind === 'downgrade') {
-    if (MODE === 'post-action') {
-      emit({});
-      return;
-    }
-    if (MODE === 'stop') {
-      emit({ decision: 'stop' });
-      return;
-    }
-    emit({
-      decision: 'deny',
-      reason: `Marrow plugin: @getmarrow/mcp@${MCP_VERSION} is older than the minimum version (${runtime.minVersion}) recorded for this machine. Run npx -y @getmarrow/install@latest update to update.`,
-    });
-    return;
-  }
-
-  const mapped = toolCall ? mapTool(toolCall) : {};
+  const mapped = toolCall ? mapTool(toolCall, officialMarrowServer) : {};
   const payload = {
     hook_event_name: cfg.event,
     session_id: typeof input.conversationId === 'string' ? input.conversationId : '',
-    cwd: typeof input.cwd === 'string' ? input.cwd : process.cwd(),
+    cwd,
     ...(toolCall ? { tool_use_id: typeof toolCall.id === 'string' ? toolCall.id : '', ...mapped } : {}),
     ...(typeof input.error === 'string' && input.error ? { error: input.error } : {}),
   };
 
   const env = { ...process.env, MARROW_CLIENT: process.env.MARROW_CLIENT || 'antigravity' };
-  const spawnOpts = {
+  const res = spawnSync(process.execPath, [LAUNCH_SCRIPT, cfg.sub], {
     input: JSON.stringify(payload),
     encoding: 'utf8',
     timeout: cfg.timeoutMs,
     env,
     windowsHide: true,
-  };
-  let res;
-  if (runtime.kind === 'cached') {
-    res = spawnSync(process.execPath, [runtime.bin, cfg.sub], spawnOpts);
-  } else {
-    const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-    res = spawnSync(npxCmd, ['-y', `--package=${MCP_SPEC}`, 'marrow-mcp', cfg.sub], spawnOpts);
-  }
+  });
 
   if (MODE === 'post-action') {
     emit({});

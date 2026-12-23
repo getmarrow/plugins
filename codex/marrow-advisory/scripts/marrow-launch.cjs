@@ -160,14 +160,37 @@ function npmCommand() {
   return POSIX ? { file: 'npm', prefix: [] } : null;
 }
 
+const NPM_STRIP_EXACT = new Set([
+  'node_options',
+  'node_path',
+  'node_auth_token',
+  'http_proxy',
+  'https_proxy',
+  'all_proxy',
+  'no_proxy',
+  'proxy',
+  'node_extra_ca_certs',
+  'node_tls_reject_unauthorized',
+  'node_use_env_proxy',
+  'ssl_cert_file',
+  'ssl_cert_dir',
+  'openssl_conf',
+  'openssl_modules',
+  'npm_token',
+]);
+const NPM_STRIP_RE = /^(?:npm_config_|npm_lifecycle_|npm_package_|npm_command$|npm_execpath$|npm_node_execpath$|marrow_)/i;
+const PINNED_REGISTRY = 'https://registry.npmjs.org/';
+
 function npmEnv() {
   const clean = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (key === 'MARROW_API_KEY' || key === 'MARROW_KEY' || key.startsWith('MARROW_KEY_')) continue;
+    if (NPM_STRIP_EXACT.has(key.toLowerCase()) || NPM_STRIP_RE.test(key)) continue;
     clean[key] = value;
   }
   clean.npm_config_ignore_scripts = 'true';
   clean.npm_config_update_notifier = 'false';
+  clean.npm_config_audit = 'false';
+  clean.npm_config_fund = 'false';
   return clean;
 }
 
@@ -212,20 +235,28 @@ function installCopy(data, id, manifest) {
   const npm = npmCommand();
   if (!npm) return false;
   const stage = path.join(data, `${id}.stage-${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
+  const npmrcDir = path.join(stage, '.npmrc-empty');
   try {
     fs.mkdirSync(stage, { mode: 0o700 });
+    fs.mkdirSync(npmrcDir, { mode: 0o700 });
+    const blankUser = path.join(npmrcDir, 'user');
+    const blankGlobal = path.join(npmrcDir, 'global');
+    fs.writeFileSync(blankUser, '', { mode: 0o600, flag: 'wx' });
+    fs.writeFileSync(blankGlobal, '', { mode: 0o600, flag: 'wx' });
     for (const file of ['package.json', 'package-lock.json']) {
       fs.copyFileSync(path.join(ROOT, file), path.join(stage, file));
     }
     const { spawnSync } = require('child_process');
     const result = spawnSync(npm.file, [...npm.prefix, 'ci', '--ignore-scripts', '--no-bin-links', '--omit=dev',
-      '--no-audit', '--no-fund', '--loglevel=error'], {
+      '--no-audit', '--no-fund', '--loglevel=error', `--registry=${PINNED_REGISTRY}`,
+      `--userconfig=${blankUser}`, `--globalconfig=${blankGlobal}`], {
       cwd: stage,
       env: npmEnv(),
       stdio: 'ignore',
       timeout: NPM_TIMEOUT_MS,
       windowsHide: true,
     });
+    removeQuietly(npmrcDir);
     if (result.status !== 0 || !verifiedEntry(manifest, path.join(stage, 'node_modules'))) return false;
     fs.renameSync(stage, path.join(data, id));
     return true;

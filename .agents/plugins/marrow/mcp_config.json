@@ -3,7 +3,7 @@
     "marrow": {
       "command": "node",
       "args": [
-        "./scripts/agy-hook.cjs",
+        "./scripts/marrow-launch.cjs",
         "mcp"
       ]
     }

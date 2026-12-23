@@ -1,6 +1,6 @@
 {
   "name": "marrow",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Approvals, policy and receipts for agent actions. Adds Marrow's Codex approval hooks (pinned @getmarrow/mcp 3.9.119), the Marrow MCP server and a short skill. Hooks are cooperative, client-reported control.",
   "author": {
     "name": "Marrow",
