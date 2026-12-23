@@ -1,6 +1,6 @@
 {
   "name": "marrow-advisory",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Warn-only Marrow: the Marrow MCP server (pinned @getmarrow/mcp 3.9.119) and a short skill, with no hooks. Marrow sees an action only when the agent calls a marrow_* tool, so nothing is held or enforced.",
   "author": {
     "name": "Marrow",
