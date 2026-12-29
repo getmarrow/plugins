@@ -829,6 +829,7 @@ const WIN_LAUNCHER_SHA256 = 'e204c2349e0e0805bd91a0732db03bac4180bc4dfb5d713e605
 const CURSOR_REPIN_FILES = [
   'plugins/marrow-cursor/.cursor-plugin/plugin.json',
   'plugins/marrow-cursor/README.md',
+  'plugins/marrow-cursor/assets/logo.png',
   'plugins/marrow-cursor/package-lock.json',
   'plugins/marrow-cursor/package.json',
   'plugins/marrow-cursor/scripts/mcp-manifest.json',
