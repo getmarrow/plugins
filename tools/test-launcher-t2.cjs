@@ -111,7 +111,7 @@ const TEST_FILE_SHA256 = {
   'tools/test-launcher-lock.cjs': '85abd931645aa3ab65820f9851075dd03db88bc7cbffd7b938bf76da23a6a9e1',
   'tools/test-launcher-prune.cjs': 'ae37dfece6c0bd7114022d29664af35ac0e3a016bd0ded66db0661719ba9b3c3',
   'tools/test-launcher.cjs': '8f8e1270ae77035cecf152a375e21fbf84637578598a90eddfb367ac50e4914c',
-  'tools/test-session-check.cjs': '89909dc3f218176356fe11063b90c7167cb488c695a67b1e50eb6c8ab4d4f7d0',
+  'tools/test-session-check.cjs': 'cb8757262fead2e8004a82750ca4279c44cf50391dd0c457dbc8df8fa75055cd',
 };
 // The two files of the pub-fix ride (0de66126): SECURITY.md and the CODEOWNERS file. T2-13 is a closed set, so they are named and pinned to
 // their sha256 the same way; no other name is added for them.
@@ -161,6 +161,7 @@ const WAVE3_FILE_SHA256 = {
   '.agents/plugins/marrow/skills/marrow/SKILL.md': 'a05582de254eac0bab9fa8ec0e8ed0da1298a213486fdecc13bae54b7325e89f',
   '.agents/plugins/marrow/skills/update/SKILL.md': 'c2006f4fbb914eda1a3a8f8233d7c5a41216be4fbca671c0acd1ff23999e8fe9',
   '.github/workflows/plugin-checks.yml': 'c02fbdcafe2a828cae1161301983360c5c8f9fb1285ce604656d43fc98af45d5',
+  'plugins/marrow-cursor/assets/logo.png': '66454e6e3fd281205fb3b94bf6b9b962978ce374eea9acffdd7e7767d303b372',
   'plugins/marrow-cursor/skills/update/SKILL.md': '9f983e1bc844d6cc893c275eae2b4bde1e209540061a9416a4c7eaf9538f315c',
   'tools/codex-check.cjs': '710842b6a40a983fd34af34d35e92377a55cc14062eaa15f5ef27fe9da932c60',
 };

@@ -9,5 +9,6 @@
   "homepage": "https://getmarrow.ai/marrow-for-cursor",
   "repository": "https://github.com/getmarrow/plugins",
   "license": "MIT",
+  "logo": "assets/logo.png",
   "keywords": ["governance", "approvals", "hooks", "mcp", "audit", "agent-control"]
 }

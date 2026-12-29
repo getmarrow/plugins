@@ -186,6 +186,8 @@ check('Cursor marketplace and manifest name the plugin "marrow" with a pinned ve
   assert.strictEqual(cursorManifest.name, 'marrow');
   assert.match(cursorManifest.version, /^\d+\.\d+\.\d+$/);
   assert.strictEqual(cursorManifest.license, 'MIT');
+  assert.strictEqual(cursorManifest.logo, 'assets/logo.png');
+  assert.ok(fs.readFileSync(path.join(repo, 'plugins/marrow-cursor', cursorManifest.logo)).equals(fs.readFileSync(path.join(repo, 'plugins/marrow/.claude-plugin/icon.png'))), 'Cursor logo must match official Marrow icon');
   for (const key of ['variables', 'hooks', 'mcpServers', 'skills', 'rules']) assert.strictEqual(cursorManifest[key], undefined, `${key}: default discovery only`);
 });
 check('Cursor hooks are exactly the installer\'s events, matchers, timeouts and failClosed fields', () => {
